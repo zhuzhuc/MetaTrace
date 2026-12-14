@@ -1,0 +1,43 @@
+services:
+  mysql:
+    image: mysql:8.4
+    container_name: metatrace-mysql
+    restart: unless-stopped
+    environment:
+      MYSQL_DATABASE: metatrace
+      MYSQL_USER: metatrace
+      MYSQL_PASSWORD: ${METATRACE_DB_PASSWORD:-metatrace123}
+      MYSQL_ROOT_PASSWORD: ${MYSQL_ROOT_PASSWORD:-root123456}
+    ports:
+      - "3306:3306"
+    volumes:
+      - metatrace_mysql_data:/var/lib/mysql
+      - ./server/src/main/resources/db/migration/V1__init_mysql.sql:/docker-entrypoint-initdb.d/01-init.sql:ro
+    healthcheck:
+      test: ["CMD", "mysqladmin", "ping", "-h", "localhost"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  server:
+    image: eclipse-temurin:21-jre
+    container_name: metatrace-server
+    restart: unless-stopped
+    depends_on:
+      mysql:
+        condition: service_healthy
+    working_dir: /app
+    volumes:
+      - ./server/target/metatrace-server-1.0.0.jar:/app/app.jar:ro
+    environment:
+      SPRING_PROFILES_ACTIVE: mysql
+      METATRACE_DB_URL: jdbc:mysql://mysql:3306/metatrace?useUnicode=true&characterEncoding=utf8&serverTimezone=UTC&useSSL=false&allowPublicKeyRetrieval=true
+      METATRACE_DB_USER: metatrace
+      METATRACE_DB_PASSWORD: ${METATRACE_DB_PASSWORD:-metatrace123}
+      METATRACE_JWT_SECRET: ${METATRACE_JWT_SECRET:-Change-This-Secret-In-Production-Min-32-Chars!}
+    ports:
+      - "8080:8080"
+    command: ["java", "-jar", "/app/app.jar"]
+
+volumes:
+  metatrace_mysql_data:

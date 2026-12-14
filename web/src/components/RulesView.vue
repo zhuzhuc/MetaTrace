@@ -1,0 +1,305 @@
+<script setup lang="ts">
+import { computed, onMounted, ref } from 'vue'
+import { Check, RotateCcw, History, ShieldCheck, AlertCircle, X, RefreshCw } from 'lucide-vue-next'
+import { api, ApiError } from '../api/client'
+import type { RuleFieldItem, RuleVersion, UserProfile } from '../types'
+import { formatTime, riskClass, riskLabel } from '../utils/format'
+
+const props = defineProps<{ user: UserProfile }>()
+const emit = defineEmits<{ (e: 'toast', msg: string, ok?: boolean): void }>()
+
+const canPublish = computed(() => props.user.permissions.includes('rule:publish'))
+
+const loading = ref(false)
+const error = ref('')
+const versions = ref<RuleVersion[]>([])
+const activeVersion = ref<RuleVersion | null>(null)
+const viewingVersion = ref<RuleVersion | null>(null)
+const draftItems = ref<RuleFieldItem[]>([])
+
+const showPublishModal = ref(false)
+const publishReason = ref('')
+const publishing = ref(false)
+
+const rollbackTarget = ref<RuleVersion | null>(null)
+const rollbackReason = ref('')
+
+const clone = <T,>(v: T): T => JSON.parse(JSON.stringify(v))
+
+const isDirty = computed(() => {
+  if (!activeVersion.value || !canPublish.value) return false
+  return JSON.stringify(draftItems.value) !== JSON.stringify(activeVersion.value.items)
+})
+
+const diffSummary = computed(() => {
+  if (!activeVersion.value) return [] as string[]
+  const base = activeVersion.value.items
+  const changes: string[] = []
+  for (const item of draftItems.value) {
+    const old = base.find(b => b.fieldKey === item.fieldKey)
+    if (!old) continue
+    if (old.enabled !== item.enabled) changes.push(`${item.fieldLabel}：${item.enabled ? '启用' : '停用'}`)
+    if (old.riskLevel !== item.riskLevel) changes.push(`${item.fieldLabel} 风险：${riskLabel(old.riskLevel)} → ${riskLabel(item.riskLevel)}`)
+    if (old.defaultClean !== item.defaultClean) changes.push(`${item.fieldLabel} 默认清理：${item.defaultClean ? '勾选' : '不勾选'}`)
+  }
+  return changes
+})
+
+async function load() {
+  loading.value = true
+  error.value = ''
+  try {
+    const list = await api.ruleVersions()
+    versions.value = list
+    const act = list.find(v => v.active) || list[0] || null
+    activeVersion.value = act
+    viewingVersion.value = act
+    if (act) draftItems.value = clone(act.items)
+  } catch (e) {
+    error.value = e instanceof ApiError ? e.message : '加载清理规则失败'
+  } finally {
+    loading.value = false
+  }
+}
+
+function resetDraft() {
+  if (activeVersion.value) draftItems.value = clone(activeVersion.value.items)
+}
+
+async function confirmPublish() {
+  if (!activeVersion.value || !publishReason.value.trim()) return
+  publishing.value = true
+  error.value = ''
+  try {
+    const draft = await api.createRuleDraft(activeVersion.value.versionNumber, draftItems.value)
+    const published = await api.publishRuleDraft(draft.id, publishReason.value.trim())
+    showPublishModal.value = false
+    publishReason.value = ''
+    emit('toast', `规则版本 v${published.versionNumber} 已发布并实时同步至桌面端！`, true)
+    await load()
+  } catch (e) {
+    error.value = e instanceof ApiError ? e.message : '发布规则失败'
+  } finally {
+    publishing.value = false
+  }
+}
+
+async function confirmRollback() {
+  if (!rollbackTarget.value || !rollbackReason.value.trim()) return
+  publishing.value = true
+  error.value = ''
+  try {
+    const published = await api.rollbackRule(rollbackTarget.value.id, rollbackReason.value.trim())
+    rollbackTarget.value = null
+    rollbackReason.value = ''
+    emit('toast', `已回滚并发布新版本 v${published.versionNumber}`, true)
+    await load()
+  } catch (e) {
+    error.value = e instanceof ApiError ? e.message : '回滚失败'
+  } finally {
+    publishing.value = false
+  }
+}
+
+onMounted(load)
+</script>
+
+<template>
+  <div>
+    <div class="page-head">
+      <div>
+        <h1>清理规则与版本管理</h1>
+        <p class="page-sub">
+          <template v-if="canPublish">修改草稿并发布后，桌面端新任务将自动拉取最新生效版本，历史版本不可改写且支持回滚。</template>
+          <template v-else>当前为只读视图，展示与桌面客户端实时同步的清理规则配置。</template>
+        </p>
+      </div>
+      <div class="head-actions">
+        <button class="btn" :disabled="loading" @click="load"><RefreshCw /> 刷新</button>
+        <template v-if="canPublish && viewingVersion?.active">
+          <button class="btn" :disabled="!isDirty" @click="resetDraft"><RotateCcw /> 撤销修改</button>
+          <button class="btn btn-primary" :disabled="!isDirty" @click="showPublishModal = true">
+            <Check /> 发布新版本 ({{ diffSummary.length }} 项变更)
+          </button>
+        </template>
+      </div>
+    </div>
+
+    <div v-if="error" class="alert alert-error">
+      <AlertCircle />
+      <span>{{ error }}</span>
+    </div>
+
+    <div style="display: grid; grid-template-columns: 1fr 310px; gap: 18px; align-items: start;">
+      <div class="card card-table">
+        <div class="card-head">
+          <div style="display: flex; align-items: center; gap: 10px;">
+            <h2>规则字段配置 · v{{ viewingVersion?.versionNumber ?? '—' }}</h2>
+            <span v-if="viewingVersion?.active" class="pill pill-green"><ShieldCheck /> 当前生效版本</span>
+            <span v-else-if="viewingVersion" class="pill pill-muted">历史只读版本</span>
+          </div>
+          <span v-if="viewingVersion" style="font-size: 12px; color: var(--dim);">
+            发布人：{{ viewingVersion.publishedByUsername }} · {{ formatTime(viewingVersion.publishedAt) }}
+          </span>
+        </div>
+
+        <div v-if="viewingVersion" style="padding: 12px 20px; border-bottom: 1px solid var(--line); font-size: 12.5px; color: var(--text-soft); background: rgba(255,255,255,0.015);">
+          发布说明：{{ viewingVersion.publishReason }}
+          <span v-if="viewingVersion.sourceVersionNumber" class="pill pill-amber" style="margin-left: 8px;">回滚自 v{{ viewingVersion.sourceVersionNumber }}</span>
+        </div>
+
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr>
+                <th>元数据字段</th>
+                <th>适用格式</th>
+                <th>风险等级</th>
+                <th>默认勾选清理</th>
+                <th>启用状态</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr
+                v-for="r in (canPublish && viewingVersion?.active ? draftItems : (viewingVersion?.items || []))"
+                :key="r.fieldKey"
+                :style="{ opacity: r.enabled ? 1 : 0.52 }"
+              >
+                <td>
+                  <strong>{{ r.fieldLabel }}</strong>
+                  <div class="mono" style="font-size: 11px; color: var(--dim);">{{ r.fieldKey }}</div>
+                </td>
+                <td>
+                  <span v-for="fmt in r.formats.split(',')" :key="fmt" class="pill pill-muted" style="margin-right: 4px;">{{ fmt }}</span>
+                </td>
+                <td>
+                  <select
+                    v-if="canPublish && viewingVersion?.active"
+                    v-model="r.riskLevel"
+                    class="select"
+                    style="padding: 5px 10px; font-size: 12.5px;"
+                    :disabled="!r.enabled"
+                  >
+                    <option value="HIGH">高风险</option>
+                    <option value="MEDIUM">中风险</option>
+                    <option value="LOW">低风险</option>
+                  </select>
+                  <span v-else class="pill" :class="riskClass(r.riskLevel)">{{ riskLabel(r.riskLevel) }}</span>
+                </td>
+                <td>
+                  <input
+                    v-if="canPublish && viewingVersion?.active"
+                    type="checkbox"
+                    v-model="r.defaultClean"
+                    :disabled="!r.enabled"
+                    style="width: 17px; height: 17px; accent-color: var(--accent);"
+                  />
+                  <span v-else :class="r.defaultClean ? 'pill pill-green' : 'pill pill-muted'">
+                    {{ r.defaultClean ? '默认清理' : '默认保留' }}
+                  </span>
+                </td>
+                <td>
+                  <button
+                    v-if="canPublish && viewingVersion?.active"
+                    type="button"
+                    class="switch"
+                    :class="{ on: r.enabled }"
+                    @click="r.enabled = !r.enabled; if (!r.enabled) r.defaultClean = false"
+                  />
+                  <span v-else :class="r.enabled ? 'pill pill-green' : 'pill pill-muted'">
+                    {{ r.enabled ? '已启用' : '已停用' }}
+                  </span>
+                </td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+
+      <!-- Version History Sidebar -->
+      <div class="card">
+        <div style="display: flex; align-items: center; gap: 8px; margin-bottom: 14px;">
+          <History style="color: var(--accent);" />
+          <h2 style="margin: 0; font-size: 15px;">规则版本历史</h2>
+        </div>
+        <div style="display: flex; flex-direction: column; gap: 10px;">
+          <div
+            v-for="v in versions"
+            :key="v.id"
+            style="padding: 12px; border-radius: 11px; border: 1px solid; cursor: pointer; transition: 0.15s;"
+            :style="{
+              borderColor: viewingVersion?.id === v.id ? 'var(--accent)' : 'var(--line)',
+              background: viewingVersion?.id === v.id ? 'rgba(149,169,255,0.09)' : '#101626'
+            }"
+            @click="viewingVersion = v"
+          >
+            <div style="display: flex; align-items: center; justify-content: space-between; margin-bottom: 5px;">
+              <strong class="mono">v{{ v.versionNumber }}</strong>
+              <span v-if="v.active" class="pill pill-green">生效中</span>
+              <button
+                v-else-if="canPublish"
+                class="btn btn-sm"
+                @click.stop="rollbackTarget = v"
+              >
+                回滚至此版
+              </button>
+            </div>
+            <div style="font-size: 12px; color: var(--text-soft); margin-bottom: 4px;">{{ v.publishReason }}</div>
+            <div style="font-size: 11px; color: var(--dim);">{{ v.publishedByUsername }} · {{ formatTime(v.publishedAt) }}</div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Publish Modal -->
+    <div v-if="showPublishModal" class="modal-mask" @click.self="showPublishModal = false">
+      <div class="modal-box">
+        <div class="modal-head">
+          <h3>发布新规则版本</h3>
+          <button class="btn btn-ghost btn-sm" @click="showPublishModal = false"><X /></button>
+        </div>
+        <div class="alert alert-info">
+          <div>
+            <strong>本次变更摘要（基准 v{{ activeVersion?.versionNumber }} → 新版本 v{{ (activeVersion?.versionNumber ?? 0) + 1 }}）：</strong>
+            <ul style="margin: 6px 0 0 18px; padding: 0;">
+              <li v-for="c in diffSummary" :key="c">{{ c }}</li>
+            </ul>
+          </div>
+        </div>
+        <div class="form-group">
+          <label class="field-label">发布理由（必填，将记入不可变审计日志）</label>
+          <textarea v-model="publishReason" class="textarea" placeholder="例如：根据外发安全合规要求，将文档作者字段提升为高风险" />
+        </div>
+        <div class="modal-foot">
+          <button class="btn" @click="showPublishModal = false">取消</button>
+          <button class="btn btn-primary" :disabled="!publishReason.trim() || publishing" @click="confirmPublish">
+            {{ publishing ? '正在发布...' : '确认发布' }}
+          </button>
+        </div>
+      </div>
+    </div>
+
+    <!-- Rollback Modal -->
+    <div v-if="rollbackTarget" class="modal-mask" @click.self="rollbackTarget = null">
+      <div class="modal-box">
+        <div class="modal-head">
+          <h3>回滚至历史版本 v{{ rollbackTarget.versionNumber }}</h3>
+          <button class="btn btn-ghost btn-sm" @click="rollbackTarget = null"><X /></button>
+        </div>
+        <p style="font-size: 13px; color: var(--text-soft); margin-top: 0;">
+          回滚不会删除或改写历史版本，而是复制 <strong>v{{ rollbackTarget.versionNumber }}</strong> 的配置并发布为新的生效版本 <strong>v{{ (activeVersion?.versionNumber ?? 0) + 1 }}</strong>。
+        </p>
+        <div class="form-group">
+          <label class="field-label">回滚理由（必填）</label>
+          <textarea v-model="rollbackReason" class="textarea" placeholder="请说明执行回滚的原因" />
+        </div>
+        <div class="modal-foot">
+          <button class="btn" @click="rollbackTarget = null">取消</button>
+          <button class="btn btn-primary" :disabled="!rollbackReason.trim() || publishing" @click="confirmRollback">
+            {{ publishing ? '正在回滚...' : '确认回滚并发布' }}
+          </button>
+        </div>
+      </div>
+    </div>
+  </div>
+</template>

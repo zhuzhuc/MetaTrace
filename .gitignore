@@ -1,7 +1,10 @@
 target/
+server/target/
+data/
 .runtime/
 .DS_Store
 .idea/
-
+*.iml
 node_modules/
+web/node_modules/
 web/dist/

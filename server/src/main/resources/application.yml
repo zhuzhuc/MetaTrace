@@ -1,0 +1,62 @@
+server:
+  port: ${METATRACE_PORT:8080}
+
+spring:
+  application:
+    name: metatrace-server
+  datasource:
+    url: jdbc:h2:file:./data/metatrace;MODE=MySQL;DATABASE_TO_LOWER=TRUE;DB_CLOSE_DELAY=-1
+    driver-class-name: org.h2.Driver
+    username: sa
+    password: ""
+  jpa:
+    hibernate:
+      ddl-auto: update
+    open-in-view: false
+    properties:
+      hibernate:
+        format_sql: false
+  jackson:
+    serialization:
+      write-dates-as-timestamps: false
+    deserialization:
+      fail-on-unknown-properties: true
+    time-zone: Asia/Shanghai
+
+metatrace:
+  security:
+    jwt-secret: ${METATRACE_JWT_SECRET:MetaTrace-Local-Dev-Secret-Key-Change-In-Production-2026-SHA256!}
+    jwt-issuer: metatrace-server
+    jwt-audience: metatrace-clients
+    access-token-minutes: 15
+    refresh-token-days: 7
+    max-failed-attempts: 5
+    lockout-minutes: 15
+    temp-password-minutes: 30
+    cookie-secure: ${METATRACE_COOKIE_SECURE:false}
+    allowed-origins:
+      - http://localhost:5173
+      - http://127.0.0.1:5173
+      - http://localhost:4173
+      - http://127.0.0.1:4173
+      - http://localhost:8080
+      - http://127.0.0.1:8080
+      - "null"
+  bootstrap:
+    enabled: ${METATRACE_BOOTSTRAP_ENABLED:true}
+    admin-password: ${METATRACE_ADMIN_PASSWORD:Admin@123456}
+    demo-password: ${METATRACE_DEMO_PASSWORD:Meta@123456}
+
+---
+spring:
+  config:
+    activate:
+      on-profile: mysql
+  datasource:
+    url: ${METATRACE_DB_URL:jdbc:mysql://localhost:3306/metatrace?useUnicode=true&characterEncoding=utf8&serverTimezone=UTC&useSSL=false&allowPublicKeyRetrieval=true}
+    driver-class-name: com.mysql.cj.jdbc.Driver
+    username: ${METATRACE_DB_USER:metatrace}
+    password: ${METATRACE_DB_PASSWORD:metatrace123}
+  jpa:
+    hibernate:
+      ddl-auto: validate

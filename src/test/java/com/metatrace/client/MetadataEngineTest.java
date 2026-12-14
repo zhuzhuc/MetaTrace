@@ -1,0 +1,199 @@
+package com.metatrace.client;
+
+import com.metatrace.client.engine.JpegPureCleaner;
+import com.metatrace.client.engine.MetadataEngine;
+import com.metatrace.client.model.ClientModels.*;
+import org.apache.pdfbox.Loader;
+import org.apache.pdfbox.pdmodel.PDDocument;
+import org.apache.pdfbox.pdmodel.PDPage;
+import org.apache.pdfbox.pdmodel.common.PDMetadata;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
+
+import java.io.ByteArrayOutputStream;
+import java.nio.ByteBuffer;
+import java.nio.ByteOrder;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.util.Set;
+import java.util.zip.ZipEntry;
+import java.util.zip.ZipOutputStream;
+
+import static org.junit.jupiter.api.Assertions.*;
+
+class MetadataEngineTest {
+    @TempDir Path dir;
+
+    private Path createSampleDocx() throws Exception {
+        Path p = dir.resolve("毕业论文.docx");
+        try (var zos = new ZipOutputStream(Files.newOutputStream(p))) {
+            putZip(zos, "[Content_Types].xml", "<Types xmlns=\"http://schemas.openxmlformats.org/package/2006/content-types\"/>");
+            putZip(zos, "word/document.xml", "<w:document xmlns:w=\"http://schemas.openxmlformats.org/wordprocessingml/2006/main\"><w:body><w:p><w:r><w:t>正文内容保持不变</w:t></w:r></w:p></w:body></w:document>");
+            putZip(zos, "docProps/core.xml", """
+                <cp:coreProperties xmlns:cp="http://schemas.openxmlformats.org/package/2006/metadata/core-properties"
+                                   xmlns:dc="http://purl.org/dc/elements/1.1/">
+                    <dc:creator>张三</dc:creator>
+                    <cp:lastModifiedBy>Administrator</cp:lastModifiedBy>
+                </cp:coreProperties>
+                """);
+            putZip(zos, "docProps/app.xml", """
+                <Properties xmlns="http://schemas.openxmlformats.org/officeDocument/2006/extended-properties">
+                    <Company>星辰科技有限公司</Company>
+                    <Application>Microsoft Word</Application>
+                </Properties>
+                """);
+            putZip(zos, "docProps/custom.xml", """
+                <Properties xmlns="http://schemas.openxmlformats.org/officeDocument/2006/custom-properties"
+                            xmlns:vt="http://schemas.openxmlformats.org/officeDocument/2006/docPropsVTypes">
+                    <property fmtid="{D5CDD505-2E9C-101B-9397-08002B2CF9AE}" pid="2" name="ComputerName">
+                        <vt:lpwstr>DESKTOP-A83K</vt:lpwstr>
+                    </property>
+                </Properties>
+                """);
+        }
+        return p;
+    }
+
+    private Path createSamplePdf() throws Exception {
+        Path p = dir.resolve("合作协议.pdf");
+        try (var doc = new PDDocument()) {
+            doc.addPage(new PDPage());
+            doc.getDocumentInformation().setAuthor("林晓");
+            doc.getDocumentInformation().setProducer("Adobe Acrobat Pro");
+            var meta = new PDMetadata(doc);
+            meta.importXMPMetadata("""
+                <rdf:RDF xmlns:rdf="http://www.w3.org/1999/02/22-rdf-syntax-ns#">
+                  <rdf:Description xmlns:dc="http://purl.org/dc/elements/1.1/">
+                    <dc:creator><rdf:Seq><rdf:li>林晓</rdf:li></rdf:Seq></dc:creator>
+                  </rdf:Description>
+                </rdf:RDF>
+                """.getBytes(StandardCharsets.UTF_8));
+            doc.getDocumentCatalog().setMetadata(meta);
+            doc.save(p.toFile());
+        }
+        return p;
+    }
+
+    private Path createSyntheticExifJpeg() throws Exception {
+        // Minimal valid JPEG with APP1 Exif (Little-Endian TIFF: Make="Apple", Model="iPhone 16", GPS IFD with N/E)
+        byte[] tiff = new byte[160];
+        ByteBuffer bb = ByteBuffer.wrap(tiff).order(ByteOrder.LITTLE_ENDIAN);
+        tiff[0] = 'I'; tiff[1] = 'I';
+        bb.putShort(2, (short) 42);
+        bb.putInt(4, 8); // IFD0 offset
+
+        // IFD0: 3 entries (Make, Model, GPS IFD)
+        bb.putShort(8, (short) 3);
+        // Entry 0: Make (0x010F), ASCII (2), count 6 ("Apple\0"), offset 60
+        bb.putShort(10, (short) 0x010F); bb.putShort(12, (short) 2); bb.putInt(14, 6); bb.putInt(18, 60);
+        // Entry 1: Model (0x0110), ASCII (2), count 10 ("iPhone 16\0"), offset 70
+        bb.putShort(22, (short) 0x0110); bb.putShort(24, (short) 2); bb.putInt(26, 10); bb.putInt(30, 70);
+        // Entry 2: GPS IFD pointer (0x8825), LONG (4), count 1, offset 90
+        bb.putShort(34, (short) 0x8825); bb.putShort(36, (short) 4); bb.putInt(38, 1); bb.putInt(42, 90);
+        bb.putInt(46, 0); // next IFD
+
+        System.arraycopy("Apple\0".getBytes(StandardCharsets.US_ASCII), 0, tiff, 60, 6);
+        System.arraycopy("iPhone 16\0".getBytes(StandardCharsets.US_ASCII), 0, tiff, 70, 10);
+
+        // GPS IFD at 90: 2 entries (GPSLatitudeRef="N", GPSLongitudeRef="E")
+        bb.putShort(90, (short) 2);
+        bb.putShort(92, (short) 0x0001); bb.putShort(94, (short) 2); bb.putInt(96, 2); tiff[100] = 'N';
+        bb.putShort(104, (short) 0x0003); bb.putShort(106, (short) 2); bb.putInt(108, 2); tiff[112] = 'E';
+        bb.putInt(116, 0);
+
+        ByteArrayOutputStream jpg = new ByteArrayOutputStream();
+        jpg.write(new byte[]{(byte) 0xFF, (byte) 0xD8}); // SOI
+        byte[] exifHdr = "Exif\0\0".getBytes(StandardCharsets.US_ASCII);
+        int app1Len = 2 + exifHdr.length + tiff.length;
+        jpg.write(new byte[]{(byte) 0xFF, (byte) 0xE1, (byte) (app1Len >> 8), (byte) (app1Len & 0xFF)});
+        jpg.write(exifHdr);
+        jpg.write(tiff);
+        jpg.write(new byte[]{(byte) 0xFF, (byte) 0xDA, 0x00, 0x02, (byte) 0xFF, (byte) 0xD9}); // SOS + EOI
+
+        Path p = dir.resolve("photo.jpg");
+        Files.write(p, jpg.toByteArray());
+        return p;
+    }
+
+    private void putZip(ZipOutputStream zos, String name, String content) throws Exception {
+        zos.putNextEntry(new ZipEntry(name));
+        zos.write(content.getBytes(StandardCharsets.UTF_8));
+        zos.closeEntry();
+    }
+
+    @Test
+    void f01_docxRealValueExtractionAndBeforeAfterDiff() throws Exception {
+        Path docx = createSampleDocx();
+        RuleSet rules = RuleSet.builtInDefault();
+
+        ScanResult before = MetadataEngine.scan(docx, rules);
+        assertEquals("HIGH", before.highestRisk());
+        assertEquals("张三", before.entries().stream().filter(e -> e.fieldKey().equals("author")).findFirst().orElseThrow().rawValue());
+        assertEquals("DESKTOP-A83K", before.entries().stream().filter(e -> e.fieldKey().equals("machine_name")).findFirst().orElseThrow().rawValue());
+
+        // Clean machine_name, author, last_modified_by, company — intentionally keep software
+        CleanResult res = MetadataEngine.clean(before, Set.of("machine_name", "author", "last_modified_by", "company"), null, rules);
+        assertEquals("PARTIAL", res.cleanOutcome());
+        assertEquals(4, res.cleanedCount());
+        assertEquals(1, res.keptCount());
+        assertEquals("LOW", res.afterScan().highestRisk());
+        assertTrue(Files.exists(res.outputPath()));
+        assertTrue(res.outputPath().getFileName().toString().equals("毕业论文_clean.docx"));
+
+        // Verify original unchanged
+        assertEquals(before.sha256(), MetadataEngine.sha256(docx));
+        // Verify diff entries accurately show before & after
+        DiffEntry authorDiff = res.diffs().stream().filter(d -> d.fieldKey().equals("author")).findFirst().orElseThrow();
+        assertEquals("张三", authorDiff.beforeRaw());
+        assertEquals("—", authorDiff.afterRaw());
+        assertEquals("CLEANED", authorDiff.state());
+    }
+
+    @Test
+    void f02_pdfDeduplicatesInfoAndXmpAndPreservesExistingCopy() throws Exception {
+        Path pdf = createSamplePdf();
+        Path existing = Files.writeString(dir.resolve("合作协议_clean.pdf"), "keep-me");
+        RuleSet rules = RuleSet.builtInDefault();
+
+        ScanResult before = MetadataEngine.scan(pdf, rules);
+        MetadataEntry author = before.entries().stream().filter(e -> e.fieldKey().equals("author")).findFirst().orElseThrow();
+        assertEquals("林晓", author.rawValue());
+        assertTrue(author.locations().size() >= 2, "Should list both PDF Info and PDF XMP locations");
+
+        CleanResult res = MetadataEngine.clean(before, Set.of("author"), null, rules);
+        assertEquals("合作协议_clean_1.pdf", res.outputPath().getFileName().toString());
+        assertEquals("keep-me", Files.readString(existing));
+
+        try (var doc = Loader.loadPDF(res.outputPath().toFile())) {
+            assertEquals(1, doc.getNumberOfPages());
+            assertNull(doc.getDocumentInformation().getAuthor());
+            try (var in = doc.getDocumentCatalog().getMetadata().createInputStream()) {
+                assertFalse(new String(in.readAllBytes(), StandardCharsets.UTF_8).contains("林晓"));
+            }
+        }
+    }
+
+    @Test
+    void f03_pureJavaJpegFallbackSelectivelyClearsGpsAndKeepsModel() throws Exception {
+        Path jpg = createSyntheticExifJpeg();
+        var hitsBefore = JpegPureCleaner.scan(jpg);
+        assertTrue(hitsBefore.stream().anyMatch(h -> h.fieldKey().equals("gps")));
+        assertTrue(hitsBefore.stream().anyMatch(h -> h.fieldKey().equals("device_model") && h.value().equals("iPhone 16")));
+
+        Path cleaned = dir.resolve("photo_pure_clean.jpg");
+        JpegPureCleaner.clean(jpg, cleaned, Set.of("gps"));
+
+        var hitsAfter = JpegPureCleaner.scan(cleaned);
+        assertFalse(hitsAfter.stream().anyMatch(h -> h.fieldKey().equals("gps")));
+        assertTrue(hitsAfter.stream().anyMatch(h -> h.fieldKey().equals("device_model") && h.value().equals("iPhone 16")));
+    }
+
+    @Test
+    void f05_rejectsModifiedOriginal() throws Exception {
+        Path pdf = createSamplePdf();
+        ScanResult before = MetadataEngine.scan(pdf, RuleSet.builtInDefault());
+        Files.writeString(pdf, "tampered");
+        assertThrows(Exception.class, () -> MetadataEngine.clean(before, Set.of("author"), null, RuleSet.builtInDefault()));
+    }
+}

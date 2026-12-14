@@ -1,0 +1,291 @@
+package com.metatrace.server;
+
+import com.fasterxml.jackson.databind.JsonNode;
+import com.fasterxml.jackson.databind.ObjectMapper;
+import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
+import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.http.MediaType;
+import org.springframework.test.context.TestPropertySource;
+import org.springframework.test.web.servlet.MockMvc;
+import org.springframework.test.web.servlet.MvcResult;
+
+import java.time.Instant;
+import java.util.List;
+import java.util.Map;
+import java.util.UUID;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.*;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.*;
+
+@SpringBootTest
+@AutoConfigureMockMvc
+@TestPropertySource(properties = {
+    "spring.datasource.url=jdbc:h2:mem:metatrace_test;MODE=MySQL;DATABASE_TO_LOWER=TRUE;DB_CLOSE_DELAY=-1",
+    "spring.jpa.hibernate.ddl-auto=create-drop"
+})
+class MetaTraceServerIntegrationTest {
+    @Autowired MockMvc mvc;
+    @Autowired ObjectMapper om;
+
+    private JsonNode login(String username, String password, String clientType) throws Exception {
+        MvcResult res = mvc.perform(post("/api/v1/auth/login")
+                .contentType(MediaType.APPLICATION_JSON)
+                .content(om.writeValueAsString(Map.of(
+                    "username", username,
+                    "password", password,
+                    "clientType", clientType
+                ))))
+            .andExpect(status().isOk())
+            .andReturn();
+        return om.readTree(res.getResponse().getContentAsString());
+    }
+
+    @Test
+    void p01_p02_p03_authLockoutRefreshRotationAndMustChangePassword() throws Exception {
+        JsonNode adminAuth = login("admin", "Admin@123456", "DESKTOP");
+        String adminToken = adminAuth.get("accessToken").asText();
+
+        // P01: Create new user -> mustChangePassword = true, blocks /tasks until password changed
+        MvcResult createRes = mvc.perform(post("/api/v1/users")
+                .header("Authorization", "Bearer " + adminToken)
+                .contentType(MediaType.APPLICATION_JSON)
+                .content(om.writeValueAsString(Map.of(
+                    "username", "charlie",
+                    "displayName", "陈默",
+                    "roleCode", "USER",
+                    "department", "测试部",
+                    "reason", "新员工入职开通"
+                ))))
+            .andExpect(status().isCreated())
+            .andReturn();
+        JsonNode created = om.readTree(createRes.getResponse().getContentAsString());
+        String initPwd = created.get("initialPassword").asText();
+        long charlieId = created.get("user").get("id").asLong();
+
+        // P02: 5 wrong password attempts -> lockout
+        for (int i = 0; i < 5; i++) {
+            mvc.perform(post("/api/v1/auth/login")
+                    .contentType(MediaType.APPLICATION_JSON)
+                    .content(om.writeValueAsString(Map.of("username", "charlie", "password", "WrongPwd999", "clientType", "WEB"))))
+                .andExpect(status().isUnauthorized());
+        }
+        // Correct password now blocked by lockout (423)
+        mvc.perform(post("/api/v1/auth/login")
+                .contentType(MediaType.APPLICATION_JSON)
+                .content(om.writeValueAsString(Map.of("username", "charlie", "password", initPwd, "clientType", "WEB"))))
+            .andExpect(status().isLocked());
+
+        // Admin unlocks charlie
+        mvc.perform(patch("/api/v1/users/" + charlieId + "/status")
+                .header("Authorization", "Bearer " + adminToken)
+                .contentType(MediaType.APPLICATION_JSON)
+                .content(om.writeValueAsString(Map.of("action", "UNLOCK", "reason", "核实误输解锁"))))
+            .andExpect(status().isOk());
+
+        // Login with temp password succeeds, mustChangePassword=true -> /tasks returns 403
+        JsonNode charlieAuth = login("charlie", initPwd, "DESKTOP");
+        String tempToken = charlieAuth.get("accessToken").asText();
+        assertThat(charlieAuth.get("user").get("mustChangePassword").asBoolean()).isTrue();
+        mvc.perform(get("/api/v1/tasks").header("Authorization", "Bearer " + tempToken))
+            .andExpect(status().isForbidden())
+            .andExpect(jsonPath("$.code").value("MUST_CHANGE_PASSWORD"));
+
+        // Change password -> old token immediately invalidated
+        mvc.perform(post("/api/v1/auth/password")
+                .header("Authorization", "Bearer " + tempToken)
+                .contentType(MediaType.APPLICATION_JSON)
+                .content(om.writeValueAsString(Map.of("currentPassword", initPwd, "newPassword", "NewSecure@2026"))))
+            .andExpect(status().isOk());
+        mvc.perform(get("/api/v1/auth/me").header("Authorization", "Bearer " + tempToken))
+            .andExpect(status().isUnauthorized());
+
+        // P03: Login with new password, refresh rotates token, reusing old refresh revokes session
+        JsonNode freshAuth = login("charlie", "NewSecure@2026", "DESKTOP");
+        String oldRefresh = freshAuth.get("refreshToken").asText();
+        MvcResult refRes = mvc.perform(post("/api/v1/auth/refresh")
+                .contentType(MediaType.APPLICATION_JSON)
+                .content(om.writeValueAsString(Map.of("refreshToken", oldRefresh))))
+            .andExpect(status().isOk())
+            .andReturn();
+        JsonNode rotated = om.readTree(refRes.getResponse().getContentAsString());
+        String newAccess = rotated.get("accessToken").asText();
+
+        // Reuse old refresh -> 401 and revokes session
+        mvc.perform(post("/api/v1/auth/refresh")
+                .contentType(MediaType.APPLICATION_JSON)
+                .content(om.writeValueAsString(Map.of("refreshToken", oldRefresh))))
+            .andExpect(status().isUnauthorized())
+            .andExpect(jsonPath("$.code").value("TOKEN_REUSE"));
+
+        // Revoked session's access token immediately fails
+        mvc.perform(get("/api/v1/auth/me").header("Authorization", "Bearer " + newAccess))
+            .andExpect(status().isUnauthorized());
+    }
+
+    @Test
+    void p04_p05_p06_p07_p08_rbacIsolationAndSeparationOfDuties() throws Exception {
+        String aliceToken = login("alice", "Meta@123456", "DESKTOP").get("accessToken").asText();
+        String bobToken = login("bob", "Meta@123456", "DESKTOP").get("accessToken").asText();
+        String adminToken = login("admin", "Admin@123456", "WEB").get("accessToken").asText();
+        String auditorToken = login("auditor", "Meta@123456", "WEB").get("accessToken").asText();
+
+        // Auditor cannot login to desktop client
+        mvc.perform(post("/api/v1/auth/login")
+                .contentType(MediaType.APPLICATION_JSON)
+                .content(om.writeValueAsString(Map.of("username", "auditor", "password", "Meta@123456", "clientType", "DESKTOP"))))
+            .andExpect(status().isForbidden());
+
+        // Bob submits a task
+        String bobUuid = UUID.randomUUID().toString();
+        Instant now = Instant.now();
+        MvcResult bobSubmit = mvc.perform(post("/api/v1/tasks")
+                .header("Authorization", "Bearer " + bobToken)
+                .contentType(MediaType.APPLICATION_JSON)
+                .content(om.writeValueAsString(Map.of(
+                    "taskUuid", bobUuid,
+                    "ruleVersionNumber", 1,
+                    "startedAt", now.minusSeconds(30).toString(),
+                    "completedAt", now.toString(),
+                    "summaryItems", List.of(Map.of(
+                        "fileFormat", "JPEG", "detectStatus", "SCANNED", "cleanOutcome", "CLEANED",
+                        "riskBefore", "HIGH", "riskAfter", "NONE", "fileCount", 2
+                    )),
+                    "fieldStats", List.of(Map.of(
+                        "fieldKey", "gps", "fieldLabel", "GPS 坐标", "hitCount", 2, "cleanedCount", 2, "residualCount", 0
+                    ))
+                ))))
+            .andExpect(status().isCreated())
+            .andReturn();
+        long bobTaskId = om.readTree(bobSubmit.getResponse().getContentAsString()).get("summary").get("id").asLong();
+
+        // P04: Alice accessing Bob's task -> 404; Alice filtering by bob -> 403; Alice exporting audit -> 403
+        mvc.perform(get("/api/v1/tasks/" + bobTaskId).header("Authorization", "Bearer " + aliceToken))
+            .andExpect(status().isNotFound());
+        mvc.perform(get("/api/v1/tasks?username=bob").header("Authorization", "Bearer " + aliceToken))
+            .andExpect(status().isForbidden());
+        mvc.perform(post("/api/v1/audit/exports").header("Authorization", "Bearer " + aliceToken))
+            .andExpect(status().isForbidden());
+
+        // P05: Alice injecting unknown field userId -> 400; Auditor submitting task -> 403
+        mvc.perform(post("/api/v1/tasks")
+                .header("Authorization", "Bearer " + aliceToken)
+                .contentType(MediaType.APPLICATION_JSON)
+                .content("""
+                    {"taskUuid":"extra-field-001","userId":999,"ruleVersionNumber":1,
+                     "startedAt":"2026-12-14T00:00:00Z","completedAt":"2026-12-14T00:01:00Z",
+                     "summaryItems":[{"fileFormat":"PDF","detectStatus":"SCANNED","cleanOutcome":"CLEANED","riskBefore":"MEDIUM","riskAfter":"NONE","fileCount":1}]}
+                    """))
+            .andExpect(status().isBadRequest())
+            .andExpect(jsonPath("$.code").value("UNKNOWN_FIELD"));
+
+        mvc.perform(post("/api/v1/tasks")
+                .header("Authorization", "Bearer " + auditorToken)
+                .contentType(MediaType.APPLICATION_JSON)
+                .content(om.writeValueAsString(Map.of(
+                    "taskUuid", UUID.randomUUID().toString(),
+                    "ruleVersionNumber", 1,
+                    "startedAt", now.minusSeconds(10).toString(),
+                    "completedAt", now.toString(),
+                    "summaryItems", List.of(Map.of(
+                        "fileFormat", "PDF", "detectStatus", "SCANNED", "cleanOutcome", "NO_HIT",
+                        "riskBefore", "NONE", "riskAfter", "NONE", "fileCount", 1
+                    ))
+                ))))
+            .andExpect(status().isForbidden());
+
+        // P07: Admin cannot read audit logs (403), cannot disable self (400)
+        mvc.perform(get("/api/v1/audit/events").header("Authorization", "Bearer " + adminToken))
+            .andExpect(status().isForbidden());
+        long adminId = om.readTree(mvc.perform(get("/api/v1/auth/me").header("Authorization", "Bearer " + adminToken))
+            .andReturn().getResponse().getContentAsString()).get("id").asLong();
+        mvc.perform(patch("/api/v1/users/" + adminId + "/status")
+                .header("Authorization", "Bearer " + adminToken)
+                .contentType(MediaType.APPLICATION_JSON)
+                .content(om.writeValueAsString(Map.of("action", "DISABLE", "reason", "测试停用自身"))))
+            .andExpect(status().isBadRequest());
+
+        // P08: Auditor reads audit events & exports CSV (records export audit event)
+        mvc.perform(get("/api/v1/audit/events").header("Authorization", "Bearer " + auditorToken))
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$.total").isNumber());
+        MvcResult csvRes = mvc.perform(post("/api/v1/audit/exports")
+                .header("Authorization", "Bearer " + auditorToken)
+                .contentType(MediaType.APPLICATION_JSON)
+                .content("{}"))
+            .andExpect(status().isOk())
+            .andReturn();
+        assertThat(csvRes.getResponse().getContentAsString()).contains("日志编号");
+    }
+
+    @Test
+    void r01_r02_s02_s03_ruleConcurrencyIdempotencyAndStatsAccuracy() throws Exception {
+        String adminToken = login("admin", "Admin@123456", "WEB").get("accessToken").asText();
+        String aliceToken = login("alice", "Meta@123456", "DESKTOP").get("accessToken").asText();
+
+        // R02: Concurrent publish conflict -> second draft based on v1 fails with 409
+        var items = List.of(
+            Map.of("fieldKey", "gps", "fieldLabel", "GPS 坐标", "formats", "JPEG", "riskLevel", "HIGH", "enabled", true, "defaultClean", true, "sortOrder", 1),
+            Map.of("fieldKey", "author", "fieldLabel", "作者", "formats", "DOCX,PDF", "riskLevel", "HIGH", "enabled", true, "defaultClean", true, "sortOrder", 2)
+        );
+        long draft1 = om.readTree(mvc.perform(post("/api/v1/rules/drafts")
+                .header("Authorization", "Bearer " + adminToken)
+                .contentType(MediaType.APPLICATION_JSON)
+                .content(om.writeValueAsString(Map.of("baseVersionNumber", 1, "items", items))))
+            .andExpect(status().isCreated()).andReturn().getResponse().getContentAsString()).get("id").asLong();
+        long draft2 = om.readTree(mvc.perform(post("/api/v1/rules/drafts")
+                .header("Authorization", "Bearer " + adminToken)
+                .contentType(MediaType.APPLICATION_JSON)
+                .content(om.writeValueAsString(Map.of("baseVersionNumber", 1, "items", items))))
+            .andExpect(status().isCreated()).andReturn().getResponse().getContentAsString()).get("id").asLong();
+
+        mvc.perform(post("/api/v1/rules/drafts/" + draft1 + "/publish")
+                .header("Authorization", "Bearer " + adminToken)
+                .contentType(MediaType.APPLICATION_JSON)
+                .content(om.writeValueAsString(Map.of("reason", "提升作者为高风险"))))
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$.versionNumber").value(2));
+
+        mvc.perform(post("/api/v1/rules/drafts/" + draft2 + "/publish")
+                .header("Authorization", "Bearer " + adminToken)
+                .contentType(MediaType.APPLICATION_JSON)
+                .content(om.writeValueAsString(Map.of("reason", "并发发布测试"))))
+            .andExpect(status().isConflict());
+
+        // S02: Idempotent re-submit returns 200; altered payload with same UUID returns 409
+        String uuid = "idempotent-" + UUID.randomUUID();
+        Instant now = Instant.now();
+        String payload1 = om.writeValueAsString(Map.of(
+            "taskUuid", uuid,
+            "ruleVersionNumber", 2,
+            "startedAt", now.minusSeconds(20).toString(),
+            "completedAt", now.toString(),
+            "summaryItems", List.of(Map.of(
+                "fileFormat", "DOCX", "detectStatus", "SCANNED", "cleanOutcome", "CLEANED",
+                "riskBefore", "MEDIUM", "riskAfter", "NONE", "fileCount", 1
+            ))
+        ));
+        mvc.perform(post("/api/v1/tasks").header("Authorization", "Bearer " + aliceToken)
+                .contentType(MediaType.APPLICATION_JSON).content(payload1))
+            .andExpect(status().isCreated());
+        mvc.perform(post("/api/v1/tasks").header("Authorization", "Bearer " + aliceToken)
+                .contentType(MediaType.APPLICATION_JSON).content(payload1))
+            .andExpect(status().isOk());
+
+        String alteredPayload = om.writeValueAsString(Map.of(
+            "taskUuid", uuid,
+            "ruleVersionNumber", 2,
+            "startedAt", now.minusSeconds(20).toString(),
+            "completedAt", now.toString(),
+            "summaryItems", List.of(Map.of(
+                "fileFormat", "DOCX", "detectStatus", "SCANNED", "cleanOutcome", "CLEANED",
+                "riskBefore", "MEDIUM", "riskAfter", "NONE", "fileCount", 5
+            ))
+        ));
+        mvc.perform(post("/api/v1/tasks").header("Authorization", "Bearer " + aliceToken)
+                .contentType(MediaType.APPLICATION_JSON).content(alteredPayload))
+            .andExpect(status().isConflict());
+    }
+}

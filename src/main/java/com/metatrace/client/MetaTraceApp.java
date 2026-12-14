@@ -1,0 +1,1580 @@
+package com.metatrace.client;
+
+import com.metatrace.client.engine.MetadataEngine;
+import com.metatrace.client.model.ClientModels.*;
+import static com.metatrace.client.model.ClientModels.*;
+import com.metatrace.client.net.ApiClient;
+import com.metatrace.client.net.LocalStore;
+import javafx.application.Application;
+import javafx.application.Platform;
+import javafx.concurrent.Task;
+import javafx.geometry.Insets;
+import javafx.geometry.Pos;
+import javafx.scene.Group;
+import javafx.scene.Node;
+import javafx.scene.Scene;
+import javafx.scene.control.*;
+import javafx.scene.input.TransferMode;
+import javafx.scene.layout.*;
+import javafx.scene.paint.Color;
+import javafx.scene.shape.SVGPath;
+import javafx.stage.DirectoryChooser;
+import javafx.stage.FileChooser;
+import javafx.stage.Modality;
+import javafx.stage.Stage;
+
+import java.awt.Desktop;
+import java.io.File;
+import java.io.IOException;
+import java.net.URI;
+import java.nio.file.*;
+import java.time.Instant;
+import java.util.*;
+import java.util.concurrent.atomic.AtomicBoolean;
+
+public class MetaTraceApp extends Application {
+
+    private static final class QueueItem {
+        final String id = UUID.randomUUID().toString();
+        final String name;
+        final String format;
+        final String sizeText;
+        final Path source; // null means demo sample
+        ScanResult scan;
+        CleanResult clean;
+        String errorMessage;
+        boolean skipped;
+        final Set<String> selectedKeys = new LinkedHashSet<>();
+
+        QueueItem(String name, String format, String sizeText, Path source) {
+            this.name = name;
+            this.format = format;
+            this.sizeText = sizeText;
+            this.source = source;
+        }
+
+        String statusLabel() {
+            if (errorMessage != null) return skipped ? "已跳过" : "失败";
+            if (clean != null) return "CLEANED".equals(clean.cleanOutcome()) ? "已清理" : "部分清理";
+            if (scan == null) return "待检测";
+            return scan.entries().isEmpty() ? "未命中" : "已检测";
+        }
+
+        String currentRisk() {
+            if (errorMessage != null) return "NONE";
+            if (clean != null) return clean.afterScan().highestRisk();
+            if (scan == null) return "PENDING";
+            return scan.highestRisk();
+        }
+    }
+
+    private final LocalStore store = new LocalStore();
+    private final ApiClient api = new ApiClient(store.loadServerUrl());
+
+    private final List<QueueItem> queue = new ArrayList<>();
+    private final List<QueuedSyncItem> syncQueue = new ArrayList<>();
+    private QueueItem selected;
+
+    private RuleSet activeRules = RuleSet.builtInDefault();
+    private boolean localOnlyMode = true; // explicit offline mode until user logs in
+    private boolean showPlaintext = false;
+    private Path customOutputDir = null;
+    private String lastSyncNotice = "仅本机离线模式（不上传摘要）";
+
+    private Stage stage;
+    private StackPane homeView;
+    private HBox workspaceView;
+
+    // Topbar controls
+    private Label rulePill;
+    private Button syncQueueBtn;
+    private Label accountPill;
+    private Button authBtn;
+
+    // Left column
+    private TextField searchField;
+    private ComboBox<String> riskFilter;
+    private VBox queueRows;
+    private Label queueSummaryLabel;
+
+    // Center column
+    private VBox centerPane;
+
+    // Right column
+    private VBox rightPane;
+    private ProgressBar progressBar;
+    private Label progressLabel;
+    private Button cancelJobBtn;
+
+    private final AtomicBoolean cancelRequested = new AtomicBoolean(false);
+    private volatile boolean busy = false;
+
+    @Override
+    public void start(Stage primaryStage) {
+        this.stage = primaryStage;
+
+        // Top Bar
+        HBox topBar = buildTopBar();
+
+        // Welcome Drop Zone
+        homeView = buildWelcomeView();
+
+        // 3-Column Workspace
+        workspaceView = buildWorkspaceView();
+
+        StackPane centerStack = new StackPane(homeView, workspaceView);
+        HBox footer = buildFooter();
+
+        BorderPane root = new BorderPane(centerStack, topBar, null, footer, null);
+        String fontFamily = LocalStore.isWindows() ? "Microsoft YaHei UI" : "PingFang SC";
+        root.setStyle("-fx-font-family: '" + fontFamily + "', 'Segoe UI', sans-serif;");
+
+        setupDragAndDrop(root);
+
+        Scene scene = new Scene(root, 1280, 800);
+        scene.getStylesheets().add(Objects.requireNonNull(getClass().getResource("/theme.css")).toExternalForm());
+
+        stage.setScene(scene);
+        stage.setMinWidth(1080);
+        stage.setMinHeight(720);
+        stage.setTitle("净迹 MetaTrace · 文件元数据清理与风险监测客户端");
+        refreshAll();
+        stage.show();
+
+        // Prompt login modal cleanly on startup (with 1-click "仅本机离线使用")
+        Platform.runLater(this::showLoginDialog);
+    }
+
+    private HBox buildTopBar() {
+        SVGPath mark = svg("M1 7 L16 0 L31 7 L16 15 Z M1 13 L16 21 L31 13 V19 L16 27 L1 19 Z", "#95a9ff");
+        Label brand = lbl("MetaTrace", "brand");
+        Label zh = lbl("净迹桌面端", "muted");
+
+        rulePill = lbl("规则 v1 (本机)", "pill");
+        rulePill.getStyleClass().add("pill-blue");
+        Button refreshRuleBtn = btn("同步规则", "ghost", this::syncRulesFromServer);
+        refreshRuleBtn.getStyleClass().add("btn-sm");
+
+        syncQueueBtn = btn("同步队列 (0)", "ghost", this::showSyncQueueDialog);
+        syncQueueBtn.getStyleClass().add("btn-sm");
+
+        Button openWebBtn = btn("打开 Web 管理端", "ghost", this::openWebPortal);
+        openWebBtn.getStyleClass().add("btn-sm");
+
+        accountPill = lbl("仅本机离线", "pill");
+        accountPill.getStyleClass().add("pill-muted");
+
+        authBtn = btn("登录平台", "primary", this::handleAuthButton);
+        authBtn.getStyleClass().add("btn-sm");
+
+        HBox bar = hbox(10, mark, brand, zh, spacer(), rulePill, refreshRuleBtn, syncQueueBtn, openWebBtn, accountPill, authBtn);
+        bar.getStyleClass().add("topbar");
+        return bar;
+    }
+
+    private StackPane buildWelcomeView() {
+        Button pickFiles = btn("选择文档或照片", "primary", this::chooseFiles);
+        pickFiles.setPrefWidth(190);
+        Button pickFolder = btn("添加整个文件夹", "button", this::chooseFolder);
+        pickFolder.setPrefWidth(170);
+        Button loadDemo = btn("加载演示样本体验 →", "ghost", this::loadDemoSamples);
+
+        HBox actions = hbox(12, pickFiles, pickFolder);
+        actions.setAlignment(Pos.CENTER);
+
+        VBox zone = new VBox(14,
+            welcomeArtwork(),
+            lbl("将文档或照片拖放到此处", "heading"),
+            lbl("真实解析 Office / PDF / JPEG 隐藏元数据，展示清除前后对比，只生成副本绝不覆盖原件。", "soft"),
+            actions,
+            loadDemo
+        );
+        zone.setAlignment(Pos.CENTER);
+        zone.setMaxSize(760, 480);
+        zone.getStyleClass().add("zone");
+
+        StackPane wrap = new StackPane(zone);
+        wrap.setPadding(new Insets(26, 48, 26, 48));
+        return wrap;
+    }
+
+    private HBox buildWorkspaceView() {
+        // 1. Left Column: File Queue
+        Button addFileBtn = btn("＋ 文件", "primary", this::chooseFiles);
+        addFileBtn.getStyleClass().add("btn-sm");
+        Button addDirBtn = btn("文件夹", "button", this::chooseFolder);
+        addDirBtn.getStyleClass().add("btn-sm");
+        Button scanAllBtn = btn("全部检测", "button", this::scanAllPending);
+        scanAllBtn.getStyleClass().add("btn-sm");
+
+        HBox leftTop = hbox(8, lbl("文件队列", "title"), spacer(), addFileBtn, addDirBtn);
+
+        searchField = new TextField();
+        searchField.setPromptText("搜索文件名...");
+        searchField.textProperty().addListener((o, a, b) -> refreshQueueList());
+        HBox.setHgrow(searchField, Priority.ALWAYS);
+
+        riskFilter = new ComboBox<>();
+        riskFilter.getItems().addAll("全部风险", "高风险", "中风险", "低风险", "未命中", "待检测");
+        riskFilter.getSelectionModel().selectFirst();
+        riskFilter.setPrefWidth(104);
+        riskFilter.setOnAction(e -> refreshQueueList());
+
+        HBox filterBar = hbox(8, searchField, riskFilter);
+
+        queueRows = new VBox(8);
+        ScrollPane queueScroll = new ScrollPane(queueRows);
+        queueScroll.setFitToWidth(true);
+        VBox.setVgrow(queueScroll, Priority.ALWAYS);
+
+        queueSummaryLabel = lbl("", "muted");
+        Button clearQueueBtn = btn("清空", "ghost", this::clearQueue);
+        clearQueueBtn.getStyleClass().add("btn-sm");
+
+        HBox leftBottom = hbox(8, queueSummaryLabel, spacer(), scanAllBtn, clearQueueBtn);
+
+        VBox leftCol = new VBox(12, leftTop, filterBar, queueScroll, leftBottom);
+        leftCol.getStyleClass().add("panel");
+        leftCol.setPrefWidth(320);
+        leftCol.setMinWidth(300);
+        leftCol.setMaxWidth(340);
+
+        // 2. Center Column: Metadata Detail & Before/After Comparison
+        centerPane = new VBox(12);
+        centerPane.getStyleClass().add("panel");
+        HBox.setHgrow(centerPane, Priority.ALWAYS);
+
+        // 3. Right Column: Risk Analysis, Output Dir, Actions, Sync Status
+        progressBar = new ProgressBar(0);
+        progressBar.setMaxWidth(Double.MAX_VALUE);
+        progressBar.setVisible(false);
+        progressBar.setManaged(false);
+        progressLabel = lbl("", "muted");
+        progressLabel.setVisible(false);
+        progressLabel.setManaged(false);
+        cancelJobBtn = btn("取消当前任务", "danger", () -> cancelRequested.set(true));
+        cancelJobBtn.getStyleClass().add("btn-sm");
+        cancelJobBtn.setMaxWidth(Double.MAX_VALUE);
+        cancelJobBtn.setVisible(false);
+        cancelJobBtn.setManaged(false);
+
+        rightPane = new VBox(12);
+        rightPane.getStyleClass().add("panel");
+        rightPane.setPrefWidth(300);
+        rightPane.setMinWidth(285);
+        rightPane.setMaxWidth(320);
+
+        HBox body = new HBox(16, leftCol, centerPane, rightPane);
+        body.setPadding(new Insets(18, 22, 16, 22));
+        return body;
+    }
+
+    private HBox buildFooter() {
+        String jpegMode = MetadataEngine.resolveExifToolBinary() != null ? "ExifTool 引擎就绪" : "内置纯 Java EXIF/XMP 引擎";
+        String osName = LocalStore.isWindows() ? "Windows" : LocalStore.isMac() ? "macOS" : "Linux";
+        HBox footer = hbox(10,
+            svg("M0 4 A4 4 0 1 1 8 4 A4 4 0 1 1 0 4", "#58dfb9"),
+            lbl("原文件与元数据原值仅保留在本机 · 平台仅接收脱敏聚合统计", "muted"),
+            spacer(),
+            lbl(osName + " · " + jpegMode + " · DOCX / XLSX / PPTX / PDF / JPEG", "muted")
+        );
+        footer.getStyleClass().add("footer");
+        return footer;
+    }
+
+    // ==================== Refresh UI ====================
+
+    private void refreshAll() {
+        updateHeaderStatus();
+        boolean empty = queue.isEmpty();
+        homeView.setVisible(empty);
+        homeView.setManaged(empty);
+        workspaceView.setVisible(!empty);
+        workspaceView.setManaged(!empty);
+        if (!empty) {
+            refreshQueueList();
+            refreshCenterPane();
+            refreshRightPane();
+        }
+    }
+
+    private void updateHeaderStatus() {
+        String src = localOnlyMode ? "本机默认" : "已同步";
+        rulePill.setText("规则 v" + activeRules.versionNumber() + " · " + src);
+        rulePill.getStyleClass().removeAll("pill-blue", "pill-green", "pill-muted");
+        rulePill.getStyleClass().add(localOnlyMode ? "pill-muted" : "pill-blue");
+
+        long pending = syncQueue.stream().filter(i -> !"SYNCED".equals(i.status())).count();
+        syncQueueBtn.setText(pending > 0 ? "待同步 (" + pending + ")" : "同步记录 (" + syncQueue.size() + ")");
+
+        if (api.isLoggedIn()) {
+            UserInfo u = api.getCurrentUser();
+            accountPill.setText(u.displayName() + " · " + u.roleName());
+            accountPill.getStyleClass().removeAll("pill-muted", "pill-green", "pill-purple");
+            accountPill.getStyleClass().add("ADMIN".equals(u.roleCode()) ? "pill-purple" : "pill-green");
+            authBtn.setText("切换 / 退出");
+            authBtn.getStyleClass().removeAll("primary");
+        } else {
+            accountPill.setText("仅本机离线");
+            accountPill.getStyleClass().removeAll("pill-green", "pill-purple");
+            accountPill.getStyleClass().add("pill-muted");
+            authBtn.setText("登录平台");
+            if (!authBtn.getStyleClass().contains("primary")) authBtn.getStyleClass().add("primary");
+        }
+    }
+
+    private void refreshQueueList() {
+        String kw = searchField.getText() == null ? "" : searchField.getText().trim().toLowerCase(Locale.ROOT);
+        String rf = riskFilter.getValue();
+
+        List<QueueItem> visible = queue.stream()
+            .filter(i -> kw.isEmpty() || i.name.toLowerCase(Locale.ROOT).contains(kw))
+            .filter(i -> {
+                if (rf == null || "全部风险".equals(rf)) return true;
+                if ("待检测".equals(rf)) return i.scan == null && i.errorMessage == null;
+                return rf.equals(riskZh(i.currentRisk()));
+            })
+            .toList();
+
+        if (!visible.contains(selected)) {
+            selected = visible.isEmpty() ? null : visible.getFirst();
+        }
+
+        long waiting = queue.stream().filter(i -> i.scan == null && i.errorMessage == null).count();
+        long high = queue.stream().filter(i -> "HIGH".equals(i.currentRisk())).count();
+        queueSummaryLabel.setText("共 " + queue.size() + " 项 · 待检 " + waiting + " · 高风险 " + high);
+
+        queueRows.getChildren().clear();
+        if (visible.isEmpty()) {
+            queueRows.getChildren().add(lbl("没有匹配的文件", "muted"));
+            return;
+        }
+
+        for (QueueItem item : visible) {
+            Label ext = lbl(item.format, "ext-badge");
+            ext.getStyleClass().add("ext-" + item.format);
+
+            Label name = lbl(item.name, "bold");
+            name.setMaxWidth(155);
+            name.setTooltip(new Tooltip(item.source != null ? item.source.toString() : item.name + " (演示样本)"));
+
+            Label sub = lbl(item.sizeText + " · " + item.statusLabel(), "muted");
+            VBox meta = new VBox(3, name, sub);
+            HBox.setHgrow(meta, Priority.ALWAYS);
+
+            Label badge = makeRiskBadge(item);
+
+            Button del = btn("×", "ghost", () -> {
+                queue.remove(item);
+                if (selected == item) selected = null;
+                refreshAll();
+            });
+            del.setPadding(new Insets(2, 6, 2, 6));
+
+            HBox row = hbox(9, ext, meta, badge, del);
+            row.getStyleClass().add(item == selected ? "file-row-selected" : "file-row");
+            row.setOnMouseClicked(e -> {
+                selected = item;
+                refreshQueueList();
+                refreshCenterPane();
+                refreshRightPane();
+            });
+            queueRows.getChildren().add(row);
+        }
+    }
+
+    private Label makeRiskBadge(QueueItem item) {
+        if (item.errorMessage != null) {
+            Label l = lbl(item.skipped ? "跳过" : "失败", "pill");
+            l.getStyleClass().add("pill-red");
+            return l;
+        }
+        if (item.scan == null) {
+            Label l = lbl("待检测", "pill");
+            l.getStyleClass().add("pill-muted");
+            return l;
+        }
+        if (item.clean != null && "CLEANED".equals(item.clean.cleanOutcome())) {
+            Label l = lbl("已清除", "pill");
+            l.getStyleClass().add("pill-green");
+            return l;
+        }
+        return riskPill(item.currentRisk());
+    }
+
+    private void refreshCenterPane() {
+        centerPane.getChildren().clear();
+        QueueItem item = selected;
+        if (item == null) {
+            centerPane.getChildren().add(lbl("请在左侧选择一个文件查看元数据详情", "muted"));
+            return;
+        }
+
+        // File header bar
+        Label title = lbl(item.name, "filename");
+        title.setWrapText(true);
+        Label fmtPill = lbl(item.format, "pill");
+        fmtPill.getStyleClass().add("pill-muted");
+        Label srcLabel = lbl(item.source == null ? "演示样本（不写入磁盘）" : item.source.getParent().toString(), "muted");
+        srcLabel.setMaxWidth(420);
+
+        Button maskBtn = btn(showPlaintext ? "隐藏明文 (遮罩)" : "显示本地明文", "button", () -> {
+            showPlaintext = !showPlaintext;
+            refreshCenterPane();
+        });
+        maskBtn.getStyleClass().add("btn-sm");
+
+        Button rescanBtn = btn("重新检测", "button", () -> {
+            if (item.source != null) scanItems(List.of(item));
+            else dialog("提示", "演示样本为内置样例数据，导入本机文件即可进行真实解析与复检。", false);
+        });
+        rescanBtn.getStyleClass().add("btn-sm");
+
+        HBox header = hbox(10, title, fmtPill, spacer(), maskBtn, rescanBtn);
+        centerPane.getChildren().addAll(header, srcLabel, new Separator());
+
+        // Error state
+        if (item.errorMessage != null) {
+            VBox errBox = new VBox(6, lbl("文件处理受限", "bold"), lbl(item.errorMessage, "soft"));
+            errBox.getStyleClass().add("banner-err");
+            centerPane.getChildren().add(errBox);
+            return;
+        }
+
+        // Pending scan state
+        if (item.scan == null) {
+            VBox waitBox = new VBox(12,
+                lbl("尚未检测该文件的元数据", "title"),
+                lbl("点击下方按钮立即在本机解析文件头、属性流与 XMP/EXIF 元数据（当前使用规则 v" + activeRules.versionNumber() + "）。", "soft"),
+                btn("立即开始检测", "primary", () -> scanItems(List.of(item)))
+            );
+            waitBox.setAlignment(Pos.CENTER_LEFT);
+            waitBox.getStyleClass().add("subcard");
+            centerPane.getChildren().add(waitBox);
+            return;
+        }
+
+        // Disabled rules warning (spec 4.1)
+        if (!item.scan.disabledRuleLabels().isEmpty()) {
+            Label w = lbl("提示：当前规则 v" + item.scan.ruleVersionNumber() + " 已停用字段（未纳入检测）：" + String.join("、", item.scan.disabledRuleLabels()), "muted");
+            w.setWrapText(true);
+            centerPane.getChildren().add(w);
+        }
+
+        // Clean result summary banner (Before / After verified!)
+        if (item.clean != null) {
+            long cleaned = item.clean.cleanedCount();
+            long kept = item.clean.keptCount();
+            long total = item.clean.diffs().size();
+            Label sumTxt = lbl(
+                String.format("复检完成：共检出 %d 项元数据，已彻底清除 %d 项，保留 %d 项。", total, cleaned, kept),
+                "bold"
+            );
+            Label outTxt = lbl(
+                item.clean.outputPath() != null ? "输出副本：" + item.clean.outputPath() : "模拟清理结果（未写入磁盘）",
+                "muted"
+            );
+            outTxt.setWrapText(true);
+
+            HBox bannerRow = hbox(10, new VBox(4, sumTxt, outTxt), spacer());
+            if (item.clean.outputPath() != null) {
+                Button revealBtn = btn(LocalStore.isWindows() ? "在资源管理器中显示" : "在访达中显示", "button",
+                    () -> LocalStore.revealInFileManager(item.clean.outputPath()));
+                revealBtn.getStyleClass().add("btn-sm");
+                bannerRow.getChildren().add(revealBtn);
+            }
+            bannerRow.getStyleClass().add(kept == 0 ? "banner-ok" : "banner-warn");
+            centerPane.getChildren().add(bannerRow);
+        }
+
+        // No metadata found
+        if (item.scan.entries().isEmpty()) {
+            VBox cleanBox = new VBox(6,
+                lbl("✓ 未检出当前规则覆盖的风险元数据", "bold"),
+                lbl("文件级属性清洁。外发前建议另行确认正文、批注与嵌入对象内容。", "soft")
+            );
+            cleanBox.getStyleClass().add("banner-ok");
+            centerPane.getChildren().add(cleanBox);
+            return;
+        }
+
+        // Selection toolbar
+        int totalFields = item.scan.entries().size();
+        int selCount = item.selectedKeys.size();
+        Label selInfo = lbl("已勾选清理 " + selCount + " / " + totalFields + " 项元数据" + (showPlaintext ? " · 当前为本地明文视图" : " · 默认隐私遮罩"), "muted");
+
+        Button selAllBtn = btn("全选", "ghost", () -> {
+            item.scan.entries().forEach(e -> item.selectedKeys.add(e.fieldKey()));
+            refreshCenterPane();
+            refreshRightPane();
+        });
+        selAllBtn.getStyleClass().add("btn-sm");
+        Button invertBtn = btn("反选", "ghost", () -> {
+            for (MetadataEntry e : item.scan.entries()) {
+                if (item.selectedKeys.contains(e.fieldKey())) item.selectedKeys.remove(e.fieldKey());
+                else item.selectedKeys.add(e.fieldKey());
+            }
+            refreshCenterPane();
+            refreshRightPane();
+        });
+        invertBtn.getStyleClass().add("btn-sm");
+
+        centerPane.getChildren().add(hbox(8, selInfo, spacer(), selAllBtn, invertBtn));
+
+        // Table Header: Checkbox | 字段 & 位置 | 风险 | 清除前 | 清除后 | 状态
+        HBox tableHead = buildMetaRowLayout(
+            lbl("清理", "muted"),
+            lbl("元数据字段 / 存储位置", "muted"),
+            lbl("风险等级", "muted"),
+            lbl("清除前原值", "muted"),
+            lbl("清除后值", "muted"),
+            lbl("状态", "muted")
+        );
+        tableHead.getStyleClass().add("meta-header");
+
+        VBox tableBody = new VBox(0);
+        if (item.clean != null) {
+            for (DiffEntry d : item.clean.diffs()) {
+                CheckBox cb = new CheckBox();
+                cb.setSelected(item.selectedKeys.contains(d.fieldKey()));
+                cb.setOnAction(e -> {
+                    if (cb.isSelected()) item.selectedKeys.add(d.fieldKey());
+                    else item.selectedKeys.remove(d.fieldKey());
+                    refreshRightPane();
+                });
+
+                VBox fieldBox = new VBox(2,
+                    lbl(d.fieldLabel(), "bold"),
+                    lbl(String.join(", ", d.locations()), "muted")
+                );
+
+                Label beforeVal = lbl(showPlaintext ? d.beforeRaw() : d.beforeMasked(), "soft");
+                beforeVal.setWrapText(true);
+                beforeVal.setTooltip(new Tooltip(showPlaintext ? d.beforeRaw() : "点击右上角「显示本地明文」查看完整值"));
+
+                String afterDisplay = "CLEANED".equals(d.state()) ? "—" : (showPlaintext ? d.afterRaw() : d.afterMasked());
+                Label afterVal = lbl(afterDisplay, "CLEANED".equals(d.state()) ? "muted" : "soft");
+                afterVal.setWrapText(true);
+
+                Label stPill = switch (d.state()) {
+                    case "CLEANED" -> pill("✓ 已清除", "pill-green");
+                    case "RESIDUAL" -> pill("⚠ 残留", "pill-red");
+                    default -> pill("保留", "pill-amber");
+                };
+
+                HBox row = buildMetaRowLayout(cb, fieldBox, riskPill(d.riskLevel()), beforeVal, afterVal, stPill);
+                row.getStyleClass().add("CLEANED".equals(d.state()) ? "meta-row-cleaned" : "meta-row");
+                tableBody.getChildren().add(row);
+            }
+        } else {
+            for (MetadataEntry e : item.scan.entries()) {
+                CheckBox cb = new CheckBox();
+                cb.setSelected(item.selectedKeys.contains(e.fieldKey()));
+                cb.setOnAction(ev -> {
+                    if (cb.isSelected()) item.selectedKeys.add(e.fieldKey());
+                    else item.selectedKeys.remove(e.fieldKey());
+                    refreshCenterPane();
+                    refreshRightPane();
+                });
+
+                VBox fieldBox = new VBox(2,
+                    lbl(e.fieldLabel(), "bold"),
+                    lbl(String.join(", ", e.locations()), "muted")
+                );
+
+                Label beforeVal = lbl(showPlaintext ? e.rawValue() : e.maskedValue(), "soft");
+                beforeVal.setWrapText(true);
+                beforeVal.setTooltip(new Tooltip(showPlaintext ? e.rawValue() : "点击「显示本地明文」查看真实内容"));
+
+                boolean willRemove = item.selectedKeys.contains(e.fieldKey());
+                Label afterPreview = lbl(willRemove ? "预计清除 → —" : "保留原值", "muted");
+                Label stPill = pill(willRemove ? "待清除" : "保留", willRemove ? "pill-blue" : "pill-muted");
+
+                HBox row = buildMetaRowLayout(cb, fieldBox, riskPill(e.riskLevel()), beforeVal, afterPreview, stPill);
+                row.getStyleClass().add("meta-row");
+                tableBody.getChildren().add(row);
+            }
+        }
+
+        ScrollPane tableScroll = new ScrollPane(tableBody);
+        tableScroll.setFitToWidth(true);
+        VBox.setVgrow(tableScroll, Priority.ALWAYS);
+
+        VBox tableWrap = new VBox(0, tableHead, tableScroll);
+        VBox.setVgrow(tableWrap, Priority.ALWAYS);
+        centerPane.getChildren().add(tableWrap);
+    }
+
+    private HBox buildMetaRowLayout(Node c1, Node c2, Node c3, Node c4, Node c5, Node c6) {
+        StackPane p1 = new StackPane(c1); p1.setPrefWidth(42); p1.setMinWidth(42); p1.setAlignment(Pos.CENTER_LEFT);
+        StackPane p2 = new StackPane(c2); p2.setPrefWidth(175); p2.setMinWidth(150); p2.setAlignment(Pos.CENTER_LEFT);
+        StackPane p3 = new StackPane(c3); p3.setPrefWidth(76); p3.setMinWidth(74); p3.setAlignment(Pos.CENTER_LEFT);
+        StackPane p4 = new StackPane(c4); p4.setPrefWidth(150); HBox.setHgrow(p4, Priority.ALWAYS); p4.setAlignment(Pos.CENTER_LEFT);
+        StackPane p5 = new StackPane(c5); p5.setPrefWidth(120); HBox.setHgrow(p5, Priority.SOMETIMES); p5.setAlignment(Pos.CENTER_LEFT);
+        StackPane p6 = new StackPane(c6); p6.setPrefWidth(78); p6.setMinWidth(76); p6.setAlignment(Pos.CENTER_RIGHT);
+
+        HBox row = new HBox(10, p1, p2, p3, p4, p5, p6);
+        row.setAlignment(Pos.CENTER_LEFT);
+        return row;
+    }
+
+    private void refreshRightPane() {
+        rightPane.getChildren().clear();
+
+        Label heading = lbl("风险分析与执行", "title");
+        rightPane.getChildren().add(heading);
+
+        // Risk stats for selected file (or entire queue)
+        long highBefore = 0, medBefore = 0, lowBefore = 0;
+        long highAfter = 0, medAfter = 0, lowAfter = 0;
+        if (selected != null && selected.scan != null) {
+            for (MetadataEntry e : selected.scan.entries()) {
+                switch (e.riskLevel()) {
+                    case "HIGH" -> highBefore++;
+                    case "MEDIUM" -> medBefore++;
+                    default -> lowBefore++;
+                }
+            }
+            if (selected.clean != null) {
+                for (MetadataEntry e : selected.clean.afterScan().entries()) {
+                    switch (e.riskLevel()) {
+                        case "HIGH" -> highAfter++;
+                        case "MEDIUM" -> medAfter++;
+                        default -> lowAfter++;
+                    }
+                }
+            } else {
+                for (MetadataEntry e : selected.scan.entries()) {
+                    if (!selected.selectedKeys.contains(e.fieldKey())) {
+                        switch (e.riskLevel()) {
+                            case "HIGH" -> highAfter++;
+                            case "MEDIUM" -> medAfter++;
+                            default -> lowAfter++;
+                        }
+                    }
+                }
+            }
+        }
+
+        HBox riskCards = new HBox(8,
+            riskStatCard("高风险", highBefore, highAfter, "#ff859d"),
+            riskStatCard("中风险", medBefore, medAfter, "#ffbf71"),
+            riskStatCard("低风险", lowBefore, lowAfter, "#81a7ff")
+        );
+        rightPane.getChildren().add(riskCards);
+
+        // Output directory card
+        Label outTitle = lbl("副本输出目录", "section-title");
+        Label outVal = lbl(customOutputDir == null ? "与原文件同目录（_clean 副本）" : customOutputDir.toString(), "muted");
+        outVal.setWrapText(true);
+        Button pickDir = btn("更改目录", "button", this::chooseOutputDir);
+        pickDir.getStyleClass().add("btn-sm");
+        Button resetDir = btn("恢复默认", "ghost", () -> {
+            customOutputDir = null;
+            refreshRightPane();
+        });
+        resetDir.getStyleClass().add("btn-sm");
+        resetDir.setDisable(customOutputDir == null);
+
+        VBox outCard = new VBox(8, outTitle, outVal, hbox(8, pickDir, resetDir));
+        outCard.getStyleClass().add("subcard");
+        rightPane.getChildren().add(outCard);
+
+        // Sync info card
+        Label syncTitle = lbl("平台同步状态", "section-title");
+        Label syncDetail = lbl(lastSyncNotice, "muted");
+        syncDetail.setWrapText(true);
+        Label ruleDetail = lbl("当前策略：规则 v" + activeRules.versionNumber() + "（" + activeRules.items().stream().filter(RuleField::enabled).count() + " 项启用）", "muted");
+        VBox syncCard = new VBox(6, syncTitle, ruleDetail, syncDetail);
+        syncCard.getStyleClass().add("subcard");
+        rightPane.getChildren().add(syncCard);
+
+        // Progress widgets
+        rightPane.getChildren().addAll(progressLabel, progressBar, cancelJobBtn);
+
+        Region grow = new Region();
+        VBox.setVgrow(grow, Priority.ALWAYS);
+        rightPane.getChildren().add(grow);
+
+        // Clean buttons
+        boolean canCleanSelected = selected != null && selected.scan != null && !selected.selectedKeys.isEmpty() && !busy;
+        String cleanLabel = selected != null && selected.source == null
+            ? "模拟清理当前项 (" + selected.selectedKeys.size() + " 项)"
+            : "清理当前文件 (" + (selected == null ? 0 : selected.selectedKeys.size()) + " 项)";
+        Button cleanOneBtn = btn(cleanLabel, "primary", () -> {
+            if (selected != null) cleanItems(List.of(selected));
+        });
+        cleanOneBtn.setMaxWidth(Double.MAX_VALUE);
+        cleanOneBtn.setDisable(!canCleanSelected);
+
+        long readyBatch = queue.stream().filter(i -> i.scan != null && !i.selectedKeys.isEmpty() && i.clean == null).count();
+        Button cleanBatchBtn = btn("批量清理队列 (" + readyBatch + " 个待处理)", "button", () -> {
+            List<QueueItem> targets = queue.stream().filter(i -> i.scan != null && !i.selectedKeys.isEmpty() && i.clean == null).toList();
+            if (!targets.isEmpty()) cleanItems(targets);
+        });
+        cleanBatchBtn.setMaxWidth(Double.MAX_VALUE);
+        cleanBatchBtn.setDisable(readyBatch == 0 || busy);
+
+        Label safetyNote = lbl("只读打开原件，复检通过后发布副本，绝不覆盖原文件。", "muted");
+        safetyNote.setWrapText(true);
+
+        rightPane.getChildren().addAll(safetyNote, cleanOneBtn, cleanBatchBtn);
+    }
+
+    private VBox riskStatCard(String name, long before, long after, String hexColor) {
+        Label n = lbl(name, "muted");
+        Label num = new Label(before + " → " + after);
+        num.getStyleClass().add("risk-num");
+        num.setStyle("-fx-text-fill: " + hexColor + "; -fx-font-size: 16px;");
+        VBox card = new VBox(4, n, num);
+        card.getStyleClass().add("risk-box");
+        card.setAlignment(Pos.CENTER_LEFT);
+        HBox.setHgrow(card, Priority.ALWAYS);
+        return card;
+    }
+
+    // ==================== File Import & Demo ====================
+
+    private void setupDragAndDrop(BorderPane root) {
+        root.setOnDragOver(e -> {
+            if (e.getDragboard().hasFiles()) {
+                e.acceptTransferModes(TransferMode.COPY);
+                root.setStyle(root.getStyle() + " -fx-border-color: #95a9ff; -fx-border-width: 2;");
+            }
+            e.consume();
+        });
+        root.setOnDragExited(e -> {
+            String fontFamily = LocalStore.isWindows() ? "Microsoft YaHei UI" : "PingFang SC";
+            root.setStyle("-fx-font-family: '" + fontFamily + "', 'Segoe UI', sans-serif;");
+        });
+        root.setOnDragDropped(e -> {
+            String fontFamily = LocalStore.isWindows() ? "Microsoft YaHei UI" : "PingFang SC";
+            root.setStyle("-fx-font-family: '" + fontFamily + "', 'Segoe UI', sans-serif;");
+            addPaths(e.getDragboard().getFiles().stream().map(File::toPath).toList());
+            e.setDropCompleted(true);
+            e.consume();
+        });
+    }
+
+    private void chooseFiles() {
+        FileChooser fc = new FileChooser();
+        fc.setTitle("选择要检测的文件");
+        fc.getExtensionFilters().add(new FileChooser.ExtensionFilter(
+            "支持的文档与图片 (DOCX, XLSX, PPTX, PDF, JPG)",
+            "*.docx", "*.xlsx", "*.pptx", "*.pdf", "*.jpg", "*.jpeg",
+            "*.DOCX", "*.XLSX", "*.PPTX", "*.PDF", "*.JPG", "*.JPEG"
+        ));
+        List<File> files = fc.showOpenMultipleDialog(stage);
+        if (files != null && !files.isEmpty()) {
+            addPaths(files.stream().map(File::toPath).toList());
+        }
+    }
+
+    private void chooseFolder() {
+        DirectoryChooser dc = new DirectoryChooser();
+        dc.setTitle("选择文件夹（自动递归扫描支持的文档与图片）");
+        File dir = dc.showDialog(stage);
+        if (dir == null) return;
+        List<Path> found = new ArrayList<>();
+        try {
+            Files.walkFileTree(dir.toPath(), EnumSet.noneOf(FileVisitOption.class), 12, new SimpleFileVisitor<>() {
+                @Override
+                public FileVisitResult visitFile(Path file, java.nio.file.attribute.BasicFileAttributes attrs) {
+                    if (!attrs.isSymbolicLink() && attrs.isRegularFile() && !MetadataEngine.detectFormat(file).isEmpty()) {
+                        found.add(file);
+                    }
+                    return FileVisitResult.CONTINUE;
+                }
+            });
+        } catch (IOException ex) {
+            dialog("读取目录失败", ex.getMessage(), false);
+        }
+        if (found.isEmpty()) {
+            dialog("未找到支持的文件", "该目录下未发现 DOCX / XLSX / PPTX / PDF / JPEG 文件。", false);
+        } else {
+            addPaths(found);
+        }
+    }
+
+    private void chooseOutputDir() {
+        DirectoryChooser dc = new DirectoryChooser();
+        dc.setTitle("选择清理副本的输出目录");
+        File dir = dc.showDialog(stage);
+        if (dir != null && dir.isDirectory()) {
+            customOutputDir = dir.toPath();
+            refreshRightPane();
+        }
+    }
+
+    private void addPaths(List<Path> paths) {
+        if (paths == null || paths.isEmpty()) return;
+        List<Path> flattened = new ArrayList<>();
+        for (Path p : paths) {
+            if (Files.isSymbolicLink(p)) continue;
+            if (Files.isDirectory(p)) {
+                try (var stream = Files.walk(p, 10)) {
+                    stream.filter(f -> !Files.isSymbolicLink(f) && Files.isRegularFile(f))
+                        .filter(f -> !MetadataEngine.detectFormat(f).isEmpty())
+                        .forEach(flattened::add);
+                } catch (IOException ignored) {
+                }
+            } else {
+                flattened.add(p);
+            }
+        }
+
+        int skipped = 0;
+        List<QueueItem> added = new ArrayList<>();
+        for (Path raw : flattened) {
+            Path canonical;
+            try {
+                canonical = raw.toRealPath();
+            } catch (IOException e) {
+                skipped++;
+                continue;
+            }
+            String fmt = MetadataEngine.detectFormat(canonical);
+            if (fmt.isEmpty() || queue.stream().anyMatch(i -> canonical.equals(i.source))) {
+                skipped++;
+                continue;
+            }
+            // Clear demo samples once real files are imported
+            queue.removeIf(i -> i.source == null);
+            long sizeBytes = 0;
+            try { sizeBytes = Files.size(canonical); } catch (IOException ignored) {}
+            QueueItem qi = new QueueItem(canonical.getFileName().toString(), fmt, formatSize(sizeBytes), canonical);
+            queue.addFirst(qi);
+            added.add(qi);
+        }
+
+        if (!added.isEmpty()) {
+            selected = added.getFirst();
+            refreshAll();
+            // Automatically scan newly added files so users see real metadata values right away!
+            scanItems(added);
+        } else if (skipped > 0) {
+            dialog("已跳过 " + skipped + " 项", "存在重复文件、符号链接或不支持的格式。", false);
+        }
+    }
+
+    private void loadDemoSamples() {
+        queue.clear();
+        QueueItem q1 = new QueueItem("毕业论文_终稿.docx", "DOCX", "248 KB", null);
+        q1.scan = new ScanResult(Path.of("毕业论文_终稿.docx"), "DOCX", "demo-1", activeRules.versionNumber(), List.of(
+            new MetadataEntry("machine_name", "计算机名", "DESKTOP-A83K90", maskValue("machine_name", "DESKTOP-A83K90"), List.of("docProps/custom.xml:ComputerName"), "HIGH"),
+            new MetadataEntry("author", "作者", "张三", maskValue("author", "张三"), List.of("docProps/core.xml:creator"), "MEDIUM"),
+            new MetadataEntry("last_modified_by", "最后修改者", "Administrator", maskValue("last_modified_by", "Administrator"), List.of("docProps/core.xml:lastModifiedBy"), "MEDIUM"),
+            new MetadataEntry("company", "所属公司", "星辰科技有限公司", maskValue("company", "星辰科技有限公司"), List.of("docProps/app.xml:Company"), "MEDIUM"),
+            new MetadataEntry("created_time", "创建时间", "2026-03-15T10:30:00Z", maskValue("created_time", "2026-03-15T10:30:00Z"), List.of("docProps/core.xml:created"), "LOW"),
+            new MetadataEntry("software", "生成软件", "Microsoft Word 16.0", maskValue("software", "Microsoft Word 16.0"), List.of("docProps/app.xml:Application"), "LOW")
+        ), List.of());
+        applyDefaultSelections(q1);
+
+        QueueItem q2 = new QueueItem("现场勘察_01.jpg", "JPEG", "3.8 MB", null);
+        q2.scan = new ScanResult(Path.of("现场勘察_01.jpg"), "JPEG", "demo-2", activeRules.versionNumber(), List.of(
+            new MetadataEntry("gps", "GPS 坐标", "31.2304° N, 121.4737° E", maskValue("gps", "31.2304° N, 121.4737° E"), List.of("EXIF:GPSPosition"), "HIGH"),
+            new MetadataEntry("device_model", "设备型号", "iPhone 16 Pro", maskValue("device_model", "iPhone 16 Pro"), List.of("EXIF:Model"), "MEDIUM"),
+            new MetadataEntry("camera_make", "相机厂商", "Apple", maskValue("camera_make", "Apple"), List.of("EXIF:Make"), "LOW"),
+            new MetadataEntry("capture_time", "拍摄时间", "2026:12:12 14:22:08", maskValue("capture_time", "2026:12:12 14:22:08"), List.of("EXIF:DateTimeOriginal"), "LOW")
+        ), List.of());
+        applyDefaultSelections(q2);
+
+        QueueItem q3 = new QueueItem("对外合作方案.pdf", "PDF", "1.6 MB", null);
+        q3.scan = new ScanResult(Path.of("对外合作方案.pdf"), "PDF", "demo-3", activeRules.versionNumber(), List.of(
+            new MetadataEntry("author", "作者", "林晓", maskValue("author", "林晓"), List.of("PDF Info:Author", "PDF XMP:creator"), "MEDIUM"),
+            new MetadataEntry("software", "生成软件", "Adobe Acrobat Pro 24", maskValue("software", "Adobe Acrobat Pro 24"), List.of("PDF Info:Producer", "PDF XMP:CreatorTool"), "LOW")
+        ), List.of());
+        applyDefaultSelections(q3);
+
+        queue.addAll(List.of(q1, q2, q3));
+        selected = q1;
+        refreshAll();
+    }
+
+    private void applyDefaultSelections(QueueItem item) {
+        item.selectedKeys.clear();
+        if (item.scan == null) return;
+        for (MetadataEntry e : item.scan.entries()) {
+            boolean def = activeRules.find(e.fieldKey()).map(RuleField::defaultClean).orElse(true);
+            if (def) item.selectedKeys.add(e.fieldKey());
+        }
+    }
+
+    private void clearQueue() {
+        if (queue.stream().anyMatch(i -> i.source != null)
+            && !dialog("清空文件队列？", "仅清空列表，磁盘原件与已生成的清理副本保持不变。", true)) {
+            return;
+        }
+        queue.clear();
+        selected = null;
+        refreshAll();
+    }
+
+    // ==================== Async Scan & Clean Jobs ====================
+
+    private void scanAllPending() {
+        List<QueueItem> pending = queue.stream().filter(i -> i.source != null && i.scan == null).toList();
+        if (pending.isEmpty()) {
+            dialog("提示", "队列中没有待检测的本机文件。", false);
+            return;
+        }
+        scanItems(pending);
+    }
+
+    private void scanItems(List<QueueItem> targets) {
+        if (busy || targets.isEmpty()) return;
+        RuleSet snapshotRules = activeRules; // Fixed rule version for the whole task (spec 3.2)
+        runAsync("正在检测元数据 (规则 v" + snapshotRules.versionNumber() + ")", targets.size(), (progressCb) -> {
+            int idx = 0;
+            for (QueueItem item : targets) {
+                if (cancelRequested.get()) break;
+                if (item.source == null) { idx++; continue; }
+                progressCb.accept(++idx, "检测中：" + item.name);
+                try {
+                    ScanResult res = MetadataEngine.scan(item.source, snapshotRules);
+                    Platform.runLater(() -> {
+                        item.scan = res;
+                        item.clean = null;
+                        item.errorMessage = null;
+                        item.skipped = false;
+                        applyDefaultSelections(item);
+                    });
+                } catch (Exception ex) {
+                    String msg = Objects.toString(ex.getMessage(), "文件解析失败");
+                    boolean skip = msg.contains("跳过") || msg.contains("100 MB") || msg.contains("加密") || msg.contains("签名");
+                    Platform.runLater(() -> {
+                        item.errorMessage = msg;
+                        item.skipped = skip;
+                    });
+                }
+            }
+            return null;
+        }, ignored -> refreshAll());
+    }
+
+    private void cleanItems(List<QueueItem> targets) {
+        if (busy || targets.isEmpty()) return;
+
+        boolean hasDemo = targets.stream().allMatch(i -> i.source == null);
+        if (hasDemo) {
+            QueueItem demo = targets.getFirst();
+            Set<String> remove = Set.copyOf(demo.selectedKeys);
+            List<MetadataEntry> afterEntries = demo.scan.entries().stream().filter(e -> !remove.contains(e.fieldKey())).toList();
+            ScanResult afterScan = new ScanResult(demo.scan.path(), demo.scan.fileFormat(), demo.scan.sha256(), demo.scan.ruleVersionNumber(), afterEntries, List.of());
+            List<DiffEntry> diffs = new ArrayList<>();
+            for (MetadataEntry b : demo.scan.entries()) {
+                boolean removed = remove.contains(b.fieldKey());
+                diffs.add(new DiffEntry(b.fieldKey(), b.fieldLabel(), b.riskLevel(), b.locations(),
+                    b.rawValue(), b.maskedValue(), removed ? "—" : b.rawValue(), removed ? "—" : b.maskedValue(),
+                    removed ? "CLEANED" : "KEPT"));
+            }
+            demo.clean = new CleanResult(demo.scan.path(), null, demo.scan, afterScan, remove, diffs, afterEntries.isEmpty() ? "CLEANED" : "PARTIAL");
+            refreshAll();
+            return;
+        }
+
+        String outDesc = customOutputDir == null ? "各原文件所在目录" : customOutputDir.toString();
+        if (!dialog("确认执行清理与复检",
+            "即将处理 " + targets.size() + " 个文件并生成 _clean 副本。\n输出位置：" + outDesc + "\n原文件保持只读不变。", true)) {
+            return;
+        }
+
+        Instant startedAt = Instant.now();
+        RuleSet snapshotRules = activeRules;
+        Path outDirSnapshot = customOutputDir;
+
+        runAsync("正在清理并复检副本", targets.size(), (progressCb) -> {
+            List<QueueItem> processed = new ArrayList<>();
+            int idx = 0;
+            for (QueueItem item : targets) {
+                if (cancelRequested.get()) break;
+                progressCb.accept(++idx, "清理复检：" + item.name);
+                if (item.source == null || item.scan == null || item.selectedKeys.isEmpty()) continue;
+                try {
+                    CleanResult cr = MetadataEngine.clean(item.scan, Set.copyOf(item.selectedKeys), outDirSnapshot, snapshotRules);
+                    Platform.runLater(() -> {
+                        item.clean = cr;
+                        item.errorMessage = null;
+                    });
+                    processed.add(item);
+                } catch (Exception ex) {
+                    String msg = Objects.toString(ex.getMessage(), "清理失败");
+                    Platform.runLater(() -> {
+                        item.errorMessage = msg;
+                        item.skipped = false;
+                    });
+                    processed.add(item);
+                }
+            }
+            return processed;
+        }, processedList -> {
+            refreshAll();
+            if (processedList != null && !processedList.isEmpty()) {
+                reportDesensitizedSummaryIfLoggedIn(processedList, snapshotRules.versionNumber(), startedAt, Instant.now());
+            }
+        });
+    }
+
+    /**
+     * Builds a strictly whitelisted desensitized task summary and uploads it to Spring Boot (or queues offline per account).
+     * Local-only mode NEVER queues or uploads anything (spec 3.3).
+     */
+    private void reportDesensitizedSummaryIfLoggedIn(List<QueueItem> processed, int ruleVersion, Instant startedAt, Instant completedAt) {
+        if (localOnlyMode || !api.isLoggedIn()) {
+            lastSyncNotice = "仅本机离线模式：本次处理未向平台上传任何记录";
+            refreshRightPane();
+            return;
+        }
+
+        // Aggregate strictly by (format, detectStatus, cleanOutcome, riskBefore, riskAfter, errorCode) — ZERO filenames/paths/values!
+        Map<String, Integer> groupCounts = new LinkedHashMap<>();
+        Map<String, SummaryGroup> groupMeta = new LinkedHashMap<>();
+        Map<String, int[]> fieldCounts = new LinkedHashMap<>(); // hit, cleaned, residual
+        Map<String, String> fieldLabels = new HashMap<>();
+
+        for (QueueItem item : processed) {
+            String fmt = item.format;
+            String detectStatus = item.scan != null ? "SCANNED" : (item.skipped ? "SKIPPED" : "FAILED");
+            String cleanOutcome;
+            String riskBefore = item.scan != null ? item.scan.highestRisk() : "NONE";
+            String riskAfter;
+            String errCode = null;
+
+            if (item.errorMessage != null) {
+                cleanOutcome = item.skipped ? "SKIPPED" : "FAILED";
+                riskAfter = riskBefore; // Conservative per spec 4.2
+                errCode = item.skipped ? "SKIPPED_UNSUPPORTED" : "CLEAN_FAILED";
+            } else if (item.clean != null) {
+                cleanOutcome = item.clean.cleanOutcome();
+                riskAfter = item.clean.afterScan().highestRisk();
+                for (DiffEntry d : item.clean.diffs()) {
+                    int[] arr = fieldCounts.computeIfAbsent(d.fieldKey(), k -> new int[3]);
+                    arr[0]++;
+                    if ("CLEANED".equals(d.state())) arr[1]++;
+                    else arr[2]++;
+                    fieldLabels.put(d.fieldKey(), d.fieldLabel());
+                }
+            } else {
+                cleanOutcome = "NONE".equals(riskBefore) ? "NO_HIT" : "UNTOUCHED";
+                riskAfter = riskBefore;
+            }
+
+            String key = fmt + "|" + detectStatus + "|" + cleanOutcome + "|" + riskBefore + "|" + riskAfter + "|" + Objects.toString(errCode, "");
+            groupCounts.merge(key, 1, Integer::sum);
+            groupMeta.putIfAbsent(key, new SummaryGroup(fmt, detectStatus, cleanOutcome, riskBefore, riskAfter, errCode, 0));
+        }
+
+        List<SummaryGroup> groups = new ArrayList<>();
+        for (var e : groupCounts.entrySet()) {
+            SummaryGroup m = groupMeta.get(e.getKey());
+            groups.add(new SummaryGroup(m.fileFormat(), m.detectStatus(), m.cleanOutcome(), m.riskBefore(), m.riskAfter(), m.errorCode(), e.getValue()));
+        }
+
+        List<FieldStat> fields = new ArrayList<>();
+        for (var e : fieldCounts.entrySet()) {
+            int[] arr = e.getValue();
+            fields.add(new FieldStat(e.getKey(), fieldLabels.getOrDefault(e.getKey(), e.getKey()), arr[0], arr[1], arr[2]));
+        }
+
+        String taskUuid = UUID.randomUUID().toString();
+        TaskReportPayload payload = new TaskReportPayload(taskUuid, ruleVersion, startedAt, completedAt, groups, fields);
+        UserInfo u = api.getCurrentUser();
+        QueuedSyncItem syncItem = new QueuedSyncItem(taskUuid, u.id(), u.username(), "SYNCING", null, Instant.now(), payload);
+        syncQueue.addFirst(syncItem);
+        store.saveQueue(u.id(), syncQueue);
+        lastSyncNotice = "正在同步脱敏摘要至平台...";
+        updateHeaderStatus();
+        refreshRightPane();
+
+        Thread.startVirtualThread(() -> uploadOneSyncItem(syncItem));
+    }
+
+    private void uploadOneSyncItem(QueuedSyncItem item) {
+        try {
+            String displayId = api.submitTaskSummary(item.payload());
+            Platform.runLater(() -> {
+                replaceSyncItem(item.taskUuid(), new QueuedSyncItem(
+                    item.taskUuid(), item.accountId(), item.username(), "SYNCED", "任务号 " + displayId, item.createdAt(), item.payload()
+                ));
+                lastSyncNotice = "✓ 已同步至平台：" + displayId + "（Web 端可实时查看）";
+                updateHeaderStatus();
+                refreshRightPane();
+            });
+        } catch (ApiClient.ApiClientException ex) {
+            Platform.runLater(() -> {
+                if (ex.status() == 401 || ex.status() == 403) {
+                    // Explicit server rejection / account disabled: terminate online sync cleanly (spec 3.3)
+                    replaceSyncItem(item.taskUuid(), new QueuedSyncItem(
+                        item.taskUuid(), item.accountId(), item.username(), "FAILED", ex.getMessage(), item.createdAt(), item.payload()
+                    ));
+                    api.clearSession();
+                    localOnlyMode = true;
+                    lastSyncNotice = "服务端拒绝同步：" + ex.getMessage() + "，请重新登录";
+                    updateHeaderStatus();
+                    refreshRightPane();
+                    dialog("会话已终止", ex.getMessage(), false);
+                } else {
+                    replaceSyncItem(item.taskUuid(), new QueuedSyncItem(
+                        item.taskUuid(), item.accountId(), item.username(), "PENDING", ex.getMessage(), item.createdAt(), item.payload()
+                    ));
+                    lastSyncNotice = "网络异常，摘要已按账号隔离排队（待同步）";
+                    updateHeaderStatus();
+                    refreshRightPane();
+                }
+            });
+        } catch (Exception ex) {
+            Platform.runLater(() -> {
+                replaceSyncItem(item.taskUuid(), new QueuedSyncItem(
+                    item.taskUuid(), item.accountId(), item.username(), "FAILED", ex.getMessage(), item.createdAt(), item.payload()
+                ));
+                lastSyncNotice = "同步失败：" + ex.getMessage();
+                updateHeaderStatus();
+                refreshRightPane();
+            });
+        }
+    }
+
+    private void replaceSyncItem(String uuid, QueuedSyncItem updated) {
+        for (int i = 0; i < syncQueue.size(); i++) {
+            if (syncQueue.get(i).taskUuid().equals(uuid)) {
+                syncQueue.set(i, updated);
+                break;
+            }
+        }
+        if (api.isLoggedIn()) {
+            store.saveQueue(api.getCurrentUser().id(), syncQueue);
+        }
+    }
+
+    // ==================== Auth & Rule Sync Dialogs ====================
+
+    private void handleAuthButton() {
+        if (api.isLoggedIn()) {
+            Alert confirm = new Alert(Alert.AlertType.CONFIRMATION);
+            confirm.initOwner(stage);
+            confirm.setTitle("账号与会话");
+            confirm.setHeaderText("当前登录：" + api.getCurrentUser().displayName() + " (" + api.getCurrentUser().roleName() + ")");
+            confirm.setContentText("选择「确定」退出当前账号并返回登录窗口（退出后将清空当前账号队列与缓存视图）。");
+            if (confirm.showAndWait().orElse(ButtonType.CANCEL) == ButtonType.OK) {
+                Thread.startVirtualThread(api::logout);
+                localOnlyMode = true;
+                syncQueue.clear();
+                queue.clear();
+                selected = null;
+                activeRules = RuleSet.builtInDefault();
+                lastSyncNotice = "已退出登录，当前为仅本机离线模式";
+                refreshAll();
+                showLoginDialog();
+            }
+        } else {
+            showLoginDialog();
+        }
+    }
+
+    private void showLoginDialog() {
+        Stage dlg = new Stage();
+        dlg.initOwner(stage);
+        dlg.initModality(Modality.WINDOW_MODAL);
+        dlg.setTitle("登录净迹 MetaTrace 平台");
+
+        TextField serverInput = new TextField(api.getServerUrl());
+        serverInput.setPromptText("http://127.0.0.1:8080");
+
+        TextField userInput = new TextField();
+        userInput.setPromptText("用户名（如 alice / bob / admin）");
+
+        PasswordField pwdInput = new PasswordField();
+        pwdInput.setPromptText("密码");
+
+        Label statusLbl = lbl("登录后将自动同步最新规则并上报脱敏任务摘要", "muted");
+        statusLbl.setWrapText(true);
+
+        Button loginBtn = btn("登录并同步规则", "primary", () -> {});
+        loginBtn.setMaxWidth(Double.MAX_VALUE);
+
+        Button offlineBtn = btn("仅本机使用（离线模式）", "button", () -> {
+            localOnlyMode = true;
+            api.clearSession();
+            syncQueue.clear();
+            activeRules = RuleSet.builtInDefault();
+            lastSyncNotice = "仅本机离线模式（使用内置规则，不上报平台）";
+            refreshAll();
+            dlg.close();
+        });
+        offlineBtn.setMaxWidth(Double.MAX_VALUE);
+
+        // Quick fill pills for acceptance demo
+        Button qAlice = btn("alice (用户甲)", "ghost", () -> { userInput.setText("alice"); pwdInput.setText("Meta@123456"); });
+        Button qBob = btn("bob (用户乙)", "ghost", () -> { userInput.setText("bob"); pwdInput.setText("Meta@123456"); });
+        Button qAdmin = btn("admin (管理员)", "ghost", () -> { userInput.setText("admin"); pwdInput.setText("Admin@123456"); });
+        qAlice.getStyleClass().add("btn-sm"); qBob.getStyleClass().add("btn-sm"); qAdmin.getStyleClass().add("btn-sm");
+
+        Runnable doLogin = () -> {
+            String srv = serverInput.getText().trim();
+            String u = userInput.getText().trim();
+            String p = pwdInput.getText();
+            if (u.isEmpty() || p.isEmpty()) {
+                statusLbl.setText("请输入用户名和密码");
+                statusLbl.setStyle("-fx-text-fill: #ff8ea3;");
+                return;
+            }
+            api.setServerUrl(srv);
+            store.saveServerUrl(srv);
+            loginBtn.setDisable(true);
+            statusLbl.setText("正在验证身份...");
+            statusLbl.setStyle("-fx-text-fill: #95a9ff;");
+
+            Thread.startVirtualThread(() -> {
+                try {
+                    UserInfo info = api.login(u, p);
+                    if (info.mustChangePassword()) {
+                        Platform.runLater(() -> {
+                            dlg.close();
+                            showForceChangePasswordDialog(p);
+                        });
+                        return;
+                    }
+                    RuleSet rules = api.fetchActiveRules();
+                    store.saveCachedRules(info.id(), rules);
+                    List<QueuedSyncItem> savedQueue = store.loadQueue(info.id());
+                    Platform.runLater(() -> {
+                        localOnlyMode = false;
+                        activeRules = rules;
+                        syncQueue.clear();
+                        syncQueue.addAll(savedQueue);
+                        lastSyncNotice = "已在线登录 (" + info.displayName() + ") · 规则 v" + rules.versionNumber() + " 已同步";
+                        refreshAll();
+                        dlg.close();
+                    });
+                } catch (Exception ex) {
+                    Platform.runLater(() -> {
+                        loginBtn.setDisable(false);
+                        statusLbl.setText(Objects.toString(ex.getMessage(), "登录失败"));
+                        statusLbl.setStyle("-fx-text-fill: #ff8ea3;");
+                    });
+                }
+            });
+        };
+
+        loginBtn.setOnAction(e -> doLogin.run());
+        pwdInput.setOnAction(e -> doLogin.run());
+
+        VBox box = new VBox(11,
+            lbl("净迹 MetaTrace · 统一身份认证", "title"),
+            lbl("服务地址", "muted"), serverInput,
+            lbl("用户名", "muted"), userInput,
+            lbl("密码", "muted"), pwdInput,
+            statusLbl,
+            loginBtn,
+            offlineBtn,
+            new Separator(),
+            lbl("快速填入验收账号：", "muted"),
+            hbox(6, qAlice, qBob, qAdmin)
+        );
+        box.setPadding(new Insets(22));
+        box.setPrefWidth(420);
+        box.getStyleClass().add("panel");
+
+        Scene s = new Scene(box);
+        s.getStylesheets().add(Objects.requireNonNull(getClass().getResource("/theme.css")).toExternalForm());
+        dlg.setScene(s);
+        dlg.setResizable(false);
+        dlg.showAndWait();
+    }
+
+    private void showForceChangePasswordDialog(String currentPwd) {
+        Stage dlg = new Stage();
+        dlg.initOwner(stage);
+        dlg.initModality(Modality.WINDOW_MODAL);
+        dlg.setTitle("首次登录强制修改密码");
+
+        PasswordField newPwd = new PasswordField();
+        newPwd.setPromptText("新密码（至少 8 位，需含字母和数字）");
+        PasswordField confirmPwd = new PasswordField();
+        confirmPwd.setPromptText("再次输入新密码");
+        Label err = lbl("首次登录或重置密码后必须先修改密码，修改后请使用新密码重新登录。", "muted");
+        err.setWrapText(true);
+
+        Button submit = btn("确认修改密码", "primary", () -> {
+            if (newPwd.getText().length() < 8 || !newPwd.getText().equals(confirmPwd.getText())) {
+                err.setText("新密码需不少于 8 位且两次输入一致");
+                err.setStyle("-fx-text-fill: #ff8ea3;");
+                return;
+            }
+            Thread.startVirtualThread(() -> {
+                try {
+                    api.changePassword(currentPwd, newPwd.getText());
+                    Platform.runLater(() -> {
+                        dlg.close();
+                        dialog("密码修改成功", "请使用新密码重新登录。", false);
+                        showLoginDialog();
+                    });
+                } catch (Exception ex) {
+                    Platform.runLater(() -> {
+                        err.setText(ex.getMessage());
+                        err.setStyle("-fx-text-fill: #ff8ea3;");
+                    });
+                }
+            });
+        });
+        submit.setMaxWidth(Double.MAX_VALUE);
+
+        VBox box = new VBox(12, lbl("请设置新登录密码", "title"), err, newPwd, confirmPwd, submit);
+        box.setPadding(new Insets(22));
+        box.setPrefWidth(400);
+        box.getStyleClass().add("panel");
+        Scene s = new Scene(box);
+        s.getStylesheets().add(Objects.requireNonNull(getClass().getResource("/theme.css")).toExternalForm());
+        dlg.setScene(s);
+        dlg.showAndWait();
+    }
+
+    private void syncRulesFromServer() {
+        if (!api.isLoggedIn()) {
+            dialog("离线模式", "请先登录平台账号后再同步管理员发布的最新清理规则。", false);
+            return;
+        }
+        Thread.startVirtualThread(() -> {
+            try {
+                RuleSet rules = api.fetchActiveRules();
+                store.saveCachedRules(api.getCurrentUser().id(), rules);
+                Platform.runLater(() -> {
+                    activeRules = rules;
+                    lastSyncNotice = "已同步最新生效规则：v" + rules.versionNumber();
+                    refreshAll();
+                    dialog("规则同步成功", "已拉取最新生效规则版本 v" + rules.versionNumber() + "（后续新检测任务生效）。", false);
+                });
+            } catch (Exception ex) {
+                Platform.runLater(() -> dialog("同步失败", Objects.toString(ex.getMessage(), "无法连接服务器"), false));
+            }
+        });
+    }
+
+    private void showSyncQueueDialog() {
+        Stage dlg = new Stage();
+        dlg.initOwner(stage);
+        dlg.initModality(Modality.WINDOW_MODAL);
+        dlg.setTitle("脱敏任务同步队列");
+
+        VBox list = new VBox(8);
+        Runnable render = () -> {
+            list.getChildren().clear();
+            if (syncQueue.isEmpty()) {
+                list.getChildren().add(lbl("当前账号暂无同步记录。", "muted"));
+                return;
+            }
+            for (QueuedSyncItem item : List.copyOf(syncQueue)) {
+                Label st = switch (item.status()) {
+                    case "SYNCED" -> pill("已同步", "pill-green");
+                    case "SYNCING" -> pill("同步中", "pill-blue");
+                    case "PENDING" -> pill("待同步", "pill-amber");
+                    default -> pill("同步失败", "pill-red");
+                };
+                Label info = lbl("任务 " + item.taskUuid().substring(0, 8) + " · 规则 v" + item.payload().ruleVersionNumber()
+                    + (item.lastError() != null ? " · " + item.lastError() : ""), "soft");
+                info.setWrapText(true);
+                HBox.setHgrow(info, Priority.ALWAYS);
+
+                HBox row = hbox(10, st, info);
+                if (!"SYNCED".equals(item.status()) && api.isLoggedIn()) {
+                    Button retry = btn("补传", "button", () -> Thread.startVirtualThread(() -> {
+                        uploadOneSyncItem(item);
+                        Platform.runLater(dlg::close);
+                    }));
+                    retry.getStyleClass().add("btn-sm");
+                    row.getChildren().add(retry);
+                }
+                row.getStyleClass().add("subcard");
+                list.getChildren().add(row);
+            }
+        };
+        render.run();
+
+        Button clearBtn = btn("清除已完成/本地队列", "danger", () -> {
+            syncQueue.clear();
+            if (api.isLoggedIn()) store.saveQueue(api.getCurrentUser().id(), syncQueue);
+            updateHeaderStatus();
+            render.run();
+        });
+        clearBtn.getStyleClass().add("btn-sm");
+        Button closeBtn = btn("关闭", "button", dlg::close);
+        closeBtn.getStyleClass().add("btn-sm");
+
+        ScrollPane sp = new ScrollPane(list);
+        sp.setFitToWidth(true);
+        sp.setPrefHeight(300);
+
+        VBox root = new VBox(12,
+            lbl("脱敏摘要上报队列（按当前登录账号隔离，不含原文件与元数据原值）", "section-title"),
+            sp,
+            hbox(10, clearBtn, spacer(), closeBtn)
+        );
+        root.setPadding(new Insets(18));
+        root.setPrefWidth(540);
+        root.getStyleClass().add("panel");
+        Scene s = new Scene(root);
+        s.getStylesheets().add(Objects.requireNonNull(getClass().getResource("/theme.css")).toExternalForm());
+        dlg.setScene(s);
+        dlg.showAndWait();
+    }
+
+    private void openWebPortal() {
+        String url = api.getServerUrl();
+        Thread.startVirtualThread(() -> {
+            try {
+                if (Desktop.isDesktopSupported() && Desktop.getDesktop().isSupported(Desktop.Action.BROWSE)) {
+                    Desktop.getDesktop().browse(URI.create(url));
+                } else if (LocalStore.isMac()) {
+                    new ProcessBuilder("open", url).start();
+                } else if (LocalStore.isWindows()) {
+                    new ProcessBuilder("cmd", "/c", "start", url).start();
+                }
+            } catch (Exception ex) {
+                Platform.runLater(() -> dialog("提示", "请在浏览器打开：" + url, false));
+            }
+        });
+    }
+
+    // ==================== Async Helper ====================
+
+    @FunctionalInterface
+    private interface ProgressCallback {
+        void accept(int step, String msg);
+    }
+
+    @FunctionalInterface
+    private interface JobBody<T> {
+        T run(ProgressCallback cb) throws Exception;
+    }
+
+    private <T> void runAsync(String title, int totalSteps, JobBody<T> body, java.util.function.Consumer<T> onDone) {
+        busy = true;
+        cancelRequested.set(false);
+        progressBar.setProgress(0);
+        progressBar.setVisible(true);
+        progressBar.setManaged(true);
+        progressLabel.setText(title + "...");
+        progressLabel.setVisible(true);
+        progressLabel.setManaged(true);
+        cancelJobBtn.setVisible(true);
+        cancelJobBtn.setManaged(true);
+        refreshRightPane();
+
+        Task<T> task = new Task<>() {
+            @Override
+            protected T call() throws Exception {
+                return body.run((step, msg) -> {
+                    updateProgress(step, Math.max(1, totalSteps));
+                    updateMessage(msg);
+                });
+            }
+        };
+        progressBar.progressProperty().bind(task.progressProperty());
+        progressLabel.textProperty().bind(task.messageProperty());
+
+        task.setOnSucceeded(e -> {
+            finishAsync();
+            onDone.accept(task.getValue());
+        });
+        task.setOnFailed(e -> {
+            finishAsync();
+            dialog("任务异常", Objects.toString(task.getException().getMessage(), "执行失败"), false);
+            refreshAll();
+        });
+        Thread.startVirtualThread(task);
+    }
+
+    private void finishAsync() {
+        busy = false;
+        progressBar.progressProperty().unbind();
+        progressLabel.textProperty().unbind();
+        progressBar.setVisible(false);
+        progressBar.setManaged(false);
+        progressLabel.setVisible(false);
+        progressLabel.setManaged(false);
+        cancelJobBtn.setVisible(false);
+        cancelJobBtn.setManaged(false);
+    }
+
+    // ==================== UI Utilities ====================
+
+    private Label lbl(String text, String cls) {
+        Label l = new Label(text);
+        if (cls != null && !cls.isEmpty()) l.getStyleClass().add(cls);
+        return l;
+    }
+
+    private Label pill(String text, String colorCls) {
+        Label l = new Label(text);
+        l.getStyleClass().addAll("pill", colorCls);
+        return l;
+    }
+
+    private Label riskPill(String risk) {
+        String cls = switch (risk == null ? "" : risk.toUpperCase(Locale.ROOT)) {
+            case "HIGH" -> "pill-red";
+            case "MEDIUM" -> "pill-amber";
+            case "LOW" -> "pill-blue";
+            default -> "pill-green";
+        };
+        return pill(riskZh(risk), cls);
+    }
+
+    private Button btn(String text, String cls, Runnable action) {
+        Button b = new Button(text);
+        if (cls != null && !cls.isEmpty() && !"button".equals(cls)) b.getStyleClass().add(cls);
+        b.setOnAction(e -> action.run());
+        return b;
+    }
+
+    private HBox hbox(double gap, Node... nodes) {
+        HBox h = new HBox(gap, nodes);
+        h.setAlignment(Pos.CENTER_LEFT);
+        return h;
+    }
+
+    private Region spacer() {
+        Region r = new Region();
+        HBox.setHgrow(r, Priority.ALWAYS);
+        return r;
+    }
+
+    private SVGPath svg(String path, String fill) {
+        SVGPath s = new SVGPath();
+        s.setContent(path);
+        s.setStyle("-fx-fill: " + fill + ";");
+        return s;
+    }
+
+    private boolean dialog(String header, String content, boolean confirm) {
+        Alert a = new Alert(confirm ? Alert.AlertType.CONFIRMATION : Alert.AlertType.INFORMATION);
+        a.initOwner(stage);
+        a.setTitle("净迹 MetaTrace");
+        a.setHeaderText(header);
+        a.setContentText(content);
+        return a.showAndWait().orElse(ButtonType.CANCEL) == ButtonType.OK;
+    }
+
+    private String formatSize(long bytes) {
+        if (bytes < 1024) return bytes + " B";
+        if (bytes < 1024 * 1024) return String.format(Locale.ROOT, "%.1f KB", bytes / 1024.0);
+        return String.format(Locale.ROOT, "%.2f MB", bytes / (1024.0 * 1024.0));
+    }
+
+    private Group welcomeArtwork() {
+        var folder = svg("M30 43 Q30 33 40 33 H81 L98 47 H174 Q184 47 184 57 V130 H30 Z",
+            "linear-gradient(to bottom right,#a8beff,#4755d4)");
+        var page = svg("M59 18 H139 L158 37 V115 H59 Z", "#dce5ff");
+        var fold = svg("M139 18 V37 H158 Z M76 48 H139 V54 H76 Z M76 63 H119 V69 H76 Z", "#9aabec");
+        var cover = svg("M23 79 Q22 70 32 70 H184 Q194 70 192 80 L183 132 Q182 141 172 141 H43 Q33 141 32 131 Z",
+            "linear-gradient(to bottom right,#96cfff,#6d74f8 64%,#8f6ae8)");
+        cover.setStroke(Color.web("#bccaff"));
+        var shield = svg("M87 95 L107 87 L127 95 V106 Q127 121 107 130 Q87 121 87 106 Z M95 106 L104 115 L119 100 L116 97 L104 109 L98 103 Z", "#f4f7ff");
+        var stars = svg("M187 0 Q189 15 203 17 Q189 19 187 34 Q185 19 171 17 Q185 15 187 0 M10 39 Q11 49 20 50 Q11 51 10 61 Q9 51 0 50 Q9 49 10 39", "#aac6ff");
+        return new Group(folder, page, fold, cover, shield, stars);
+    }
+
+    public static void main(String[] args) {
+        launch(args);
+    }
+}
