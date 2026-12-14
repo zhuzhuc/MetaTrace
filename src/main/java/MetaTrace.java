@@ -87,7 +87,9 @@ public class MetaTrace extends Application {
         var visible = items.stream().filter(i -> i.name.toLowerCase(Locale.ROOT).contains(search.getText().strip().toLowerCase(Locale.ROOT)))
             .filter(i -> filter.getSelectionModel().getSelectedIndex() <= 0 || i.risk().equals(filter.getValue())).toList();
         if (!visible.contains(selected)) selected = visible.isEmpty() ? null : visible.getFirst();
-        count.setText("显示 "+visible.size()+" / "+items.size()+" 个文件");
+        long waiting=items.stream().filter(i->i.fields==null).count();
+        long high=items.stream().filter(i->i.risk().equals("高风险")).count();
+        count.setText("显示 "+visible.size()+" / "+items.size()+" 个文件     ·     待检测 "+waiting+"     ·     高风险 "+high);
         rows.getChildren().clear();
         if (visible.isEmpty()) rows.getChildren().add(label("没有匹配的文件","empty"));
         for (Item i : visible) {
@@ -114,6 +116,7 @@ public class MetaTrace extends Application {
         reset.setText(items.stream().anyMatch(x->x.source==null)?"退出演示":"清空队列");
 
     }
+    final Map<Item,Set<String>> excluded = new WeakHashMap<>();
     void inspect() {
         details.getChildren().clear();
         Item i = selected;
@@ -133,7 +136,11 @@ public class MetaTrace extends Application {
             }
             return;
         }
-        details.getChildren().add(label("选择要清除的字段"+(i.source==null?"  ·  演示":""),"muted"));
+        Set<String> skip = excluded.computeIfAbsent(i,key->new HashSet<>());
+        Label summary=label("","muted");
+        Button toggle=new Button();
+        toggle.getStyleClass().add("link");
+        details.getChildren().add(line(summary,gap(),toggle));
         List<CheckBox> checks = new ArrayList<>();
         Button preview = button(i.source==null?"模拟清理":"生成清理副本","primary",()->{
             var fields = checks.stream().filter(CheckBox::isSelected).map(CheckBox::getText).toList();
@@ -149,11 +156,29 @@ public class MetaTrace extends Application {
                 refresh();
             }
         });
+        Runnable update = () -> {
+            int n=checks.size()-skip.size();
+            summary.setText("已选 "+n+" / "+checks.size()+" 个字段");
+            toggle.setText(skip.isEmpty()?"取消全选":"全选");
+            preview.setDisable(n==0);
+            preview.setText((i.source==null?"模拟清理":"生成清理副本")+"  ·  "+n+" 项");
+        };
+        toggle.setOnAction(e->{
+            boolean all=!skip.isEmpty();
+            skip.clear();
+            if(!all) skip.addAll(i.fields);
+            checks.forEach(c->c.setSelected(all));
+            update.run();
+        });
         for (String f : i.fields) {
             CheckBox c = new CheckBox(f);
             checks.add(c);
-            c.setSelected(true);
-            c.setOnAction(e -> preview.setDisable(checks.stream().noneMatch(CheckBox::isSelected)));
+            c.setSelected(!skip.contains(f));
+            c.setOnAction(e -> {
+                if(c.isSelected()) skip.remove(f);
+                else skip.add(f);
+                update.run();
+            });
             String value = switch(f) {
                 case "GPS 坐标" -> "31.••° N  121.••° E";
                 case "设备型号" -> "Camera •••";
@@ -162,6 +187,7 @@ public class MetaTrace extends Application {
             };
             details.getChildren().add(line(c,gap(),label(i.source==null?value:"已检出","muted")));
         }
+        update.run();
         Region spacer = new Region();
         VBox.setVgrow(spacer,Priority.ALWAYS);
         preview.setMaxWidth(Double.MAX_VALUE);
