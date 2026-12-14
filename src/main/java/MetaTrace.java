@@ -12,9 +12,10 @@ import java.util.*;
 public class MetaTrace extends Application {
     record Item(String name, String size, File source, List<String> fields) {
         String risk() {
-            if (source != null) return "待检测";
+            if (fields == null) return "待检测";
             if (fields.contains("GPS 坐标") || fields.contains("计算机名")) return "高风险";
-            return fields.isEmpty() ? "未命中" : "中风险";
+            if (fields.isEmpty()) return "未命中";
+            return fields.stream().allMatch(f -> f.equals("拍摄时间") || f.equals("生成软件")) ? "低风险" : "中风险";
         }
     }
     final List<Item> items = new ArrayList<>();
@@ -65,7 +66,7 @@ public class MetaTrace extends Application {
         for (File f : files) {
             if (!f.isFile() || !f.getName().matches("(?i).+\\.(docx|xlsx|pptx|pdf|jpe?g)") ||
                 items.stream().anyMatch(i -> f.equals(i.source))) { skipped++; continue; }
-            selected = new Item(f.getName(), Math.max(1,f.length()/1024)+" KB",f,List.of());
+            selected = new Item(f.getName(), Math.max(1,f.length()/1024)+" KB",f,null);
             items.addFirst(selected);
         }
         search.clear();
@@ -110,18 +111,25 @@ public class MetaTrace extends Application {
         details.getChildren().clear();
         Item i = selected;
         if (i == null) { details.getChildren().add(label("选择文件查看详情","muted")); return; }
-        details.getChildren().addAll(line(label("风险详情","title"),gap(),button("移除","link",()->{items.remove(i);refresh();})),
+        details.getChildren().addAll(line(label("风险详情","title"),gap(),button("移除","link",()->{items.remove(i);scans.remove(i);refresh();})),
             label(i.name,"bold"),new Separator());
-        if (i.source != null || i.fields.isEmpty()) {
-            Label hint = label(i.source != null ? "已加入本地队列。此版本尚未接入检测引擎，未读取文件内容。":"演示样本未命中规则。","muted");
+        if (i.fields == null || i.fields.isEmpty()) {
+            Label hint = label(i.fields == null ? "检测文件级元数据。结果仅保存在本机，不检查正文、批注或附件。":"未命中当前规则。请另行检查正文、批注和附件。","muted");
             hint.setWrapText(true);
             details.getChildren().add(hint);
+            if(i.fields==null) details.getChildren().add(button("开始检测","primary",()->scan(i)));
             return;
         }
-        details.getChildren().add(label("选择要清除的字段  ·  演示","muted"));
+        details.getChildren().add(label("选择要清除的字段"+(i.source==null?"  ·  演示":""),"muted"));
         List<CheckBox> checks = new ArrayList<>();
         Button preview = button("预览清理方案","primary",()->{
             var fields = checks.stream().filter(CheckBox::isSelected).map(CheckBox::getText).toList();
+            if (i.source!=null) {
+                if(dialog("确认生成副本","将清除 "+String.join("、",fields)+"。复检通过后保存至原目录，保留原件。",true))
+                    runJob("正在清理与复检",()->Metadata.clean(scans.get(i),Set.copyOf(fields)),
+                        path->dialog("副本已通过字段复检",path.toString()+"\n保留风险项 "+(i.fields.size()-fields.size())+" 个。请打开副本核对内容。",false));
+                return;
+            }
             if (dialog("模拟清理 "+fields.size()+" 项","将移除 "+String.join("、",fields)+"。仅更新演示样本，不生成文件。",true)) {
                 selected = new Item(i.name,i.size,null,i.fields.stream().filter(f->!fields.contains(f)).toList());
                 items.set(items.indexOf(i),selected);
@@ -139,19 +147,48 @@ public class MetaTrace extends Application {
                 case "拍摄时间" -> "2026-••-••";
                 default -> "••••••";
             };
-            details.getChildren().add(line(c,gap(),label(value,"muted")));
+            details.getChildren().add(line(c,gap(),label(i.source==null?value:"已检出","muted")));
         }
         Region spacer = new Region();
         VBox.setVgrow(spacer,Priority.ALWAYS);
         preview.setMaxWidth(Double.MAX_VALUE);
-        details.getChildren().addAll(spacer,label("仅模拟清理，不写入磁盘","muted"),preview);
+        details.getChildren().addAll(spacer,label(i.source==null?"仅模拟清理，不写入磁盘":"仅生成副本，原件保持不变","muted"),preview);
+    }
+    final Map<Item,Metadata.Scan> scans = new IdentityHashMap<>();
+    <T> void runJob(String title, java.util.concurrent.Callable<T> action, java.util.function.Consumer<T> done) {
+        Parent root = window.getScene().getRoot();
+        root.setDisable(true);
+        count.setText(title+"…");
+        javafx.concurrent.Task<T> task = new javafx.concurrent.Task<>() {
+            protected T call() throws Exception { return action.call(); }
+        };
+        task.setOnSucceeded(e -> {
+            root.setDisable(false);
+            refresh();
+            done.accept(task.getValue());
+        });
+        task.setOnFailed(e -> {
+            root.setDisable(false);
+            refresh();
+            dialog("操作未完成",Objects.toString(task.getException().getMessage(),"文件处理失败"),false);
+        });
+        Thread.startVirtualThread(task);
+    }
+    void scan(Item i) {
+        runJob("正在检测",()->Metadata.scan(i.source.toPath()),result->{
+            selected = new Item(i.name,i.size,i.source,result.fields());
+            scans.put(selected,result);
+            items.set(items.indexOf(i),selected);
+            filter.setValue("全部风险");
+            refresh();
+        });
     }
     public void start(Stage stage) {
         window = stage;
         SVGPath logo = new SVGPath();
         logo.setContent("M0 5 L15 0 L30 5 V16 Q29 26 15 33 Q1 26 0 16 Z M6 15 L13 22 L25 10 L22 7 L13 16 L9 12 Z");
         logo.setStyle("-fx-fill:#19caaa");
-        HBox bar = line(logo,label("净迹  MetaTrace","brand"),gap(),label("本地工作台     /     UI 预览版  0.1","light"));
+        HBox bar = line(logo,label("净迹  MetaTrace","brand"),gap(),label("本地工作台     /     本地版  0.2","light"));
         bar.getStyleClass().add("bar");
         Button open = button("＋  添加文件","primary",()->{
             FileChooser chooser = new FileChooser();
@@ -164,7 +201,7 @@ public class MetaTrace extends Application {
         drop.getStyleClass().add("drop");
         drop.setOnDragOver(e->{if(e.getDragboard().hasFiles()) e.acceptTransferModes(TransferMode.COPY); e.consume();});
         drop.setOnDragDropped(e->{add(e.getDragboard().getFiles());e.setDropCompleted(true);e.consume();});
-        filter.getItems().addAll("全部风险","高风险","中风险","未命中","待检测");
+        filter.getItems().addAll("全部风险","高风险","中风险","低风险","未命中","待检测");
         filter.setOnAction(e->refresh());
         search.setPromptText("搜索文件名");
         search.setPrefWidth(155);
