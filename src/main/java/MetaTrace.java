@@ -61,11 +61,12 @@ public class MetaTrace extends Application {
         refresh();
     }
     void add(List<File> files) {
-        if (files == null) return;
+        if (files == null || files.isEmpty()) return;
         int skipped = 0;
         for (File f : files) {
             if (!f.isFile() || !f.getName().matches("(?i).+\\.(docx|xlsx|pptx|pdf|jpe?g)") ||
                 items.stream().anyMatch(i -> f.equals(i.source))) { skipped++; continue; }
+            items.removeIf(x->x.source==null);
             selected = new Item(f.getName(), Math.max(1,f.length()/1024)+" KB",f,null);
             items.addFirst(selected);
         }
@@ -91,7 +92,7 @@ public class MetaTrace extends Application {
         if (visible.isEmpty()) rows.getChildren().add(label("没有匹配的文件","empty"));
         for (Item i : visible) {
             String ext = i.name.substring(i.name.lastIndexOf('.')+1).toUpperCase(Locale.ROOT);
-            Label icon = label(ext.substring(0,1),"file");
+            Label icon = label(ext,"file");
             icon.getStyleClass().add(ext);
             Label name = label(i.name,"bold");
             name.setMaxWidth(260);
@@ -106,23 +107,35 @@ public class MetaTrace extends Application {
             rows.getChildren().add(row);
         }
         inspect();
+        boolean empty = items.isEmpty();
+        home.setVisible(empty);
+        desk.setVisible(!empty);
+        reset.setVisible(!empty);
+        reset.setText(items.stream().anyMatch(x->x.source==null)?"退出演示":"清空队列");
+
     }
     void inspect() {
         details.getChildren().clear();
         Item i = selected;
         if (i == null) { details.getChildren().add(label("选择文件查看详情","muted")); return; }
         details.getChildren().addAll(line(label("风险详情","title"),gap(),button("移除","link",()->{items.remove(i);scans.remove(i);refresh();})),
-            label(i.name,"bold"),new Separator());
+            label(i.name,"filename"),new Separator());
         if (i.fields == null || i.fields.isEmpty()) {
             Label hint = label(i.fields == null ? "检测文件级元数据。结果仅保存在本机，不检查正文、批注或附件。":"未命中当前规则。请另行检查正文、批注和附件。","muted");
             hint.setWrapText(true);
             details.getChildren().add(hint);
-            if(i.fields==null) details.getChildren().add(button("开始检测","primary",()->scan(i)));
+            if(i.fields==null) {
+                Button scanButton=button("开始检测","primary",()->scan(i));
+                scanButton.setMaxWidth(Double.MAX_VALUE);
+                Region space=new Region();
+                VBox.setVgrow(space,Priority.ALWAYS);
+                details.getChildren().addAll(space,scanButton);
+            }
             return;
         }
         details.getChildren().add(label("选择要清除的字段"+(i.source==null?"  ·  演示":""),"muted"));
         List<CheckBox> checks = new ArrayList<>();
-        Button preview = button("预览清理方案","primary",()->{
+        Button preview = button(i.source==null?"模拟清理":"生成清理副本","primary",()->{
             var fields = checks.stream().filter(CheckBox::isSelected).map(CheckBox::getText).toList();
             if (i.source!=null) {
                 if(dialog("确认生成副本","将清除 "+String.join("、",fields)+"。复检通过后保存至原目录，保留原件。",true))
@@ -185,50 +198,104 @@ public class MetaTrace extends Application {
     }
     public void start(Stage stage) {
         window = stage;
-        SVGPath logo = new SVGPath();
-        logo.setContent("M0 5 L15 0 L30 5 V16 Q29 26 15 33 Q1 26 0 16 Z M6 15 L13 22 L25 10 L22 7 L13 16 L9 12 Z");
-        logo.setStyle("-fx-fill:#19caaa");
-        HBox bar = line(logo,label("净迹  MetaTrace","brand"),gap(),label("本地工作台     /     本地版  0.2","light"));
-        bar.getStyleClass().add("bar");
-        Button open = button("＋  添加文件","primary",()->{
-            FileChooser chooser = new FileChooser();
-            chooser.getExtensionFilters().add(new FileChooser.ExtensionFilter("文档和照片","*.docx","*.xlsx","*.pptx","*.pdf","*.jpg","*.jpeg","*.JPG","*.JPEG"));
-            add(chooser.showOpenMultipleDialog(stage));
+        var mark = shape("M1 7 L16 0 L31 7 L16 15 Z M1 13 L16 21 L31 13 V19 L16 27 L1 19 Z","#93a6ff");
+        reset = button("清空队列","link",()->{
+            if(items.stream().anyMatch(i->i.source!=null) && !dialog("清空文件队列？","仅移除列表记录，磁盘文件保持不变。",true)) return;
+            scans.clear();
+            items.clear();
+            refresh();
         });
-        HBox heading = line(label("元数据检查","heading"),gap(),button("重置演示","link",this::sample),open);
-        HBox drop = line(label("拖放文件到这里","bold"),label("DOCX  /  XLSX  /  PPTX  /  PDF  /  JPEG","muted"));
-        drop.setAlignment(Pos.CENTER);
-        drop.getStyleClass().add("drop");
-        drop.setOnDragOver(e->{if(e.getDragboard().hasFiles()) e.acceptTransferModes(TransferMode.COPY); e.consume();});
-        drop.setOnDragDropped(e->{add(e.getDragboard().getFiles());e.setDropCompleted(true);e.consume();});
+        HBox bar = line(mark,label("MetaTrace","brand"),label("净迹","muted"),gap(),reset);
+        bar.getStyleClass().add("bar");
+        Button choose=button("选择文件","primary",this::chooseFiles);
+        choose.setPrefWidth(200);
+        Button demo=button("使用示例体验  →","link",this::sample);
+        VBox welcome=new VBox(15,art(),label("将文件拖到这里","heading"),
+            label("检查照片定位、作者和设备信息，清理后另存为副本。","sub"),choose,demo);
+        VBox.setMargin(choose,new Insets(17,0,0,0));
+        welcome.setAlignment(Pos.CENTER);
+        welcome.setMaxSize(750,490);
+        welcome.getStyleClass().add("zone");
+        home=new StackPane(welcome);
+        home.setPadding(new Insets(30,60,30,60));
         filter.getItems().addAll("全部风险","高风险","中风险","低风险","未命中","待检测");
+        filter.getSelectionModel().selectFirst();
         filter.setOnAction(e->refresh());
         search.setPromptText("搜索文件名");
-        search.setPrefWidth(155);
+        search.setPrefWidth(160);
         search.textProperty().addListener((o,a,b)->refresh());
         ScrollPane scroll = new ScrollPane(rows);
         scroll.setFitToWidth(true);
         VBox.setVgrow(scroll,Priority.ALWAYS);
-        VBox list = new VBox(14,line(label("文件队列","title"),gap(),search,filter),scroll,count);
+        VBox list = new VBox(16,line(label("文件队列","title"),gap(),search,filter),scroll,count);
         list.getStyleClass().add("panel");
         details.getStyleClass().add("panel");
-        details.setPrefWidth(354);
-        details.setMinWidth(354);
+        details.setPrefWidth(360);
+        details.setMinWidth(360);
+        details.setMinHeight(0);
         list.setMinWidth(0);
         HBox.setHgrow(list,Priority.ALWAYS);
         HBox body = new HBox(18,list,details);
         VBox.setVgrow(body,Priority.ALWAYS);
-        VBox main = new VBox(18,heading,drop,body);
-        main.setPadding(new Insets(24,32,28,32));
-        BorderPane root = new BorderPane(main,bar,null,null,null);
-        Scene scene = new Scene(root,1080,745);
+        desk=new VBox(22,line(label("元数据检查","heading"),gap(),button("＋  添加文件","primary",this::chooseFiles)),body);
+        desk.setPadding(new Insets(22,34,18,34));
+        HBox footer=line(shape("M0 4 A4 4 0 1 1 8 4 A4 4 0 1 1 0 4","#62dbc2"),
+            label("仅在本机处理","muted"),gap(),label("DOCX    XLSX    PPTX    PDF    JPEG","muted"));
+        footer.setPadding(new Insets(14,36,22,36));
+        BorderPane root = new BorderPane(new StackPane(home,desk),bar,null,footer,null);
+        root.setOnDragOver(e->{
+            if(e.getDragboard().hasFiles()) {
+                e.acceptTransferModes(TransferMode.COPY);
+                root.setStyle("-fx-border-color:#99afff; -fx-border-width:2;");
+            }
+            e.consume();
+        });
+        root.setOnDragExited(e->root.setStyle(""));
+        root.setOnDragDropped(e->{
+            root.setStyle("");
+            add(e.getDragboard().getFiles());
+            e.setDropCompleted(true);
+            e.consume();
+        });
+        Scene scene = new Scene(root,1100,750);
         scene.getStylesheets().add(getClass().getResource("/theme.css").toExternalForm());
-        sample();
+        refresh();
         stage.setScene(scene);
-        stage.setMinWidth(982);
-        stage.setMinHeight(690);
-        stage.setTitle("净迹 · 文件元数据清理与风险监测平台");
+        stage.setMinWidth(990);
+        stage.setMinHeight(720);
+        stage.setTitle("净迹 · MetaTrace");
         stage.show();
+    }
+
+    StackPane home;
+    VBox desk;
+    Button reset;
+
+    void chooseFiles() {
+        FileChooser chooser = new FileChooser();
+        chooser.getExtensionFilters().add(new FileChooser.ExtensionFilter("文档和照片",
+            "*.docx","*.xlsx","*.pptx","*.pdf","*.jpg","*.jpeg","*.JPG","*.JPEG","*.PDF","*.DOCX","*.XLSX","*.PPTX"));
+        add(chooser.showOpenMultipleDialog(window));
+    }
+
+    SVGPath shape(String path,String color) {
+        SVGPath svg=new SVGPath();
+        svg.setContent(path);
+        svg.setStyle("-fx-fill:"+color+";");
+        return svg;
+    }
+
+    Group art() {
+        var folder=shape("M30 43 Q30 33 40 33 H81 L98 47 H174 Q184 47 184 57 V130 H30 Z",
+            "linear-gradient(to bottom right,#a8beff,#4755d4)");
+        var page=shape("M59 18 H139 L158 37 V115 H59 Z","#d9e3ff");
+        var fold=shape("M139 18 V37 H158 Z M76 48 H139 V54 H76 Z M76 63 H119 V69 H76 Z","#9aabec");
+        var cover=shape("M23 79 Q22 70 32 70 H184 Q194 70 192 80 L183 132 Q182 141 172 141 H43 Q33 141 32 131 Z",
+            "linear-gradient(to bottom right,#96cfff,#686df8 64%,#8c69e3)");
+        cover.setStroke(javafx.scene.paint.Color.web("#bccaff"));
+        var tick=shape("M87 95 L107 87 L127 95 V106 Q127 121 107 130 Q87 121 87 106 Z M95 106 L104 115 L119 100 L116 97 L104 109 L98 103 Z","#f2f6ff");
+        var stars=shape("M187 0 Q189 15 203 17 Q189 19 187 34 Q185 19 171 17 Q185 15 187 0 M10 39 Q11 49 20 50 Q11 51 10 61 Q9 51 0 50 Q9 49 10 39 M211 95 L215 100 L211 105 L207 100 Z","#aac6ff");
+        return new Group(folder,page,fold,cover,tick,stars);
     }
     public static void main(String[] args) { launch(args); }
 }
