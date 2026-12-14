@@ -126,8 +126,6 @@ public class MetaTraceApp extends Application {
         HBox footer = buildFooter();
 
         BorderPane root = new BorderPane(centerStack, topBar, null, footer, null);
-        String fontFamily = LocalStore.isWindows() ? "Microsoft YaHei UI" : "PingFang SC";
-        root.setStyle("-fx-font-family: '" + fontFamily + "', 'Segoe UI', sans-serif;");
 
         setupDragAndDrop(root);
 
@@ -146,7 +144,7 @@ public class MetaTraceApp extends Application {
     }
 
     private HBox buildTopBar() {
-        SVGPath mark = svg("M1 7 L16 0 L31 7 L16 15 Z M1 13 L16 21 L31 13 V19 L16 27 L1 19 Z", "#95a9ff");
+        SVGPath mark = svg("M1 7 L16 0 L31 7 L16 15 Z M1 13 L16 21 L31 13 V19 L16 27 L1 19 Z", "#126952");
         Label brand = lbl("MetaTrace", "brand");
         Label zh = lbl("净迹桌面端", "muted");
 
@@ -158,7 +156,7 @@ public class MetaTraceApp extends Application {
         syncQueueBtn = btn("同步队列 (0)", "ghost", this::showSyncQueueDialog);
         syncQueueBtn.getStyleClass().add("btn-sm");
 
-        Button openWebBtn = btn("打开 Web 管理端", "ghost", this::openWebPortal);
+        Button openWebBtn = btn("管理平台", "ghost", this::openWebPortal);
         openWebBtn.getStyleClass().add("btn-sm");
 
         accountPill = lbl("仅本机离线", "pill");
@@ -173,11 +171,11 @@ public class MetaTraceApp extends Application {
     }
 
     private StackPane buildWelcomeView() {
-        Button pickFiles = btn("选择文档或照片", "primary", this::chooseFiles);
+        Button pickFiles = btn("选择文件", "primary", this::chooseFiles);
         pickFiles.setPrefWidth(190);
-        Button pickFolder = btn("添加整个文件夹", "button", this::chooseFolder);
+        Button pickFolder = btn("选择文件夹", "button", this::chooseFolder);
         pickFolder.setPrefWidth(170);
-        Button loadDemo = btn("加载演示样本体验 →", "ghost", this::loadDemoSamples);
+        Button loadDemo = btn("查看示例", "ghost", this::loadDemoSamples);
 
         HBox actions = hbox(12, pickFiles, pickFolder);
         actions.setAlignment(Pos.CENTER);
@@ -185,7 +183,7 @@ public class MetaTraceApp extends Application {
         VBox zone = new VBox(14,
             welcomeArtwork(),
             lbl("将文档或照片拖放到此处", "heading"),
-            lbl("真实解析 Office / PDF / JPEG 隐藏元数据，展示清除前后对比，只生成副本绝不覆盖原件。", "soft"),
+            lbl("支持 Office、PDF 和 JPEG。清理后另存为副本，保留原件。", "soft"),
             actions,
             loadDemo
         );
@@ -220,6 +218,8 @@ public class MetaTraceApp extends Application {
         riskFilter.setPrefWidth(104);
         riskFilter.setOnAction(e -> refreshQueueList());
 
+        searchField.setMinWidth(64);
+        riskFilter.setMinWidth(110);
         HBox filterBar = hbox(8, searchField, riskFilter);
 
         queueRows = new VBox(8);
@@ -231,7 +231,9 @@ public class MetaTraceApp extends Application {
         Button clearQueueBtn = btn("清空", "ghost", this::clearQueue);
         clearQueueBtn.getStyleClass().add("btn-sm");
 
-        HBox leftBottom = hbox(8, queueSummaryLabel, spacer(), scanAllBtn, clearQueueBtn);
+        scanAllBtn.setMaxWidth(Double.MAX_VALUE);
+        HBox.setHgrow(scanAllBtn, Priority.ALWAYS);
+        VBox leftBottom = new VBox(10, queueSummaryLabel, hbox(8, scanAllBtn, clearQueueBtn));
 
         VBox leftCol = new VBox(12, leftTop, filterBar, queueScroll, leftBottom);
         leftCol.getStyleClass().add("panel");
@@ -273,7 +275,7 @@ public class MetaTraceApp extends Application {
         String jpegMode = MetadataEngine.resolveExifToolBinary() != null ? "ExifTool 引擎就绪" : "内置纯 Java EXIF/XMP 引擎";
         String osName = LocalStore.isWindows() ? "Windows" : LocalStore.isMac() ? "macOS" : "Linux";
         HBox footer = hbox(10,
-            svg("M0 4 A4 4 0 1 1 8 4 A4 4 0 1 1 0 4", "#58dfb9"),
+            svg("M0 4 A4 4 0 1 1 8 4 A4 4 0 1 1 0 4", "#126952"),
             lbl("原文件与元数据原值仅保留在本机 · 平台仅接收脱敏聚合统计", "muted"),
             spacer(),
             lbl(osName + " · " + jpegMode + " · DOCX / XLSX / PPTX / PDF / JPEG", "muted")
@@ -362,7 +364,9 @@ public class MetaTraceApp extends Application {
             VBox meta = new VBox(3, name, sub);
             HBox.setHgrow(meta, Priority.ALWAYS);
 
+            meta.setMinWidth(0);
             Label badge = makeRiskBadge(item);
+            badge.setMinWidth(Region.USE_PREF_SIZE);
 
             Button del = btn("×", "ghost", () -> {
                 queue.remove(item);
@@ -371,7 +375,8 @@ public class MetaTraceApp extends Application {
             });
             del.setPadding(new Insets(2, 6, 2, 6));
 
-            HBox row = hbox(9, ext, meta, badge, del);
+            del.setMinWidth(Region.USE_PREF_SIZE);
+            HBox row = hbox(6, ext, meta, badge, del);
             row.getStyleClass().add(item == selected ? "file-row-selected" : "file-row");
             row.setOnMouseClicked(e -> {
                 selected = item;
@@ -501,7 +506,7 @@ public class MetaTraceApp extends Application {
         // Selection toolbar
         int totalFields = item.scan.entries().size();
         int selCount = item.selectedKeys.size();
-        Label selInfo = lbl("已勾选清理 " + selCount + " / " + totalFields + " 项元数据" + (showPlaintext ? " · 当前为本地明文视图" : " · 默认隐私遮罩"), "muted");
+        Label selInfo = lbl("已选 " + selCount + " / " + totalFields + " 项元数据" + (showPlaintext ? " · 当前为本地明文视图" : " · 已隐藏原值"), "muted");
 
         Button selAllBtn = btn("全选", "ghost", () -> {
             item.scan.entries().forEach(e -> item.selectedKeys.add(e.fieldKey()));
@@ -587,7 +592,7 @@ public class MetaTraceApp extends Application {
                 beforeVal.setTooltip(new Tooltip(showPlaintext ? e.rawValue() : "点击「显示本地明文」查看真实内容"));
 
                 boolean willRemove = item.selectedKeys.contains(e.fieldKey());
-                Label afterPreview = lbl(willRemove ? "预计清除 → —" : "保留原值", "muted");
+                Label afterPreview = lbl(willRemove ? "将清除" : "保留原值", "muted");
                 Label stPill = pill(willRemove ? "待清除" : "保留", willRemove ? "pill-blue" : "pill-muted");
 
                 HBox row = buildMetaRowLayout(cb, fieldBox, riskPill(e.riskLevel()), beforeVal, afterPreview, stPill);
@@ -621,7 +626,7 @@ public class MetaTraceApp extends Application {
     private void refreshRightPane() {
         rightPane.getChildren().clear();
 
-        Label heading = lbl("风险分析与执行", "title");
+        Label heading = lbl("清理预览", "title");
         rightPane.getChildren().add(heading);
 
         // Risk stats for selected file (or entire queue)
@@ -657,9 +662,9 @@ public class MetaTraceApp extends Application {
         }
 
         HBox riskCards = new HBox(8,
-            riskStatCard("高风险", highBefore, highAfter, "#ff859d"),
-            riskStatCard("中风险", medBefore, medAfter, "#ffbf71"),
-            riskStatCard("低风险", lowBefore, lowAfter, "#81a7ff")
+            riskStatCard("高风险", highBefore, highAfter, "#ae3d36"),
+            riskStatCard("中风险", medBefore, medAfter, "#95560c"),
+            riskStatCard("低风险", lowBefore, lowAfter, "#3965a1")
         );
         rightPane.getChildren().add(riskCards);
 
@@ -715,7 +720,7 @@ public class MetaTraceApp extends Application {
         cleanBatchBtn.setMaxWidth(Double.MAX_VALUE);
         cleanBatchBtn.setDisable(readyBatch == 0 || busy);
 
-        Label safetyNote = lbl("只读打开原件，复检通过后发布副本，绝不覆盖原文件。", "muted");
+        Label safetyNote = lbl("复检通过后另存副本，保留原件。", "muted");
         safetyNote.setWrapText(true);
 
         rightPane.getChildren().addAll(safetyNote, cleanOneBtn, cleanBatchBtn);
@@ -739,17 +744,15 @@ public class MetaTraceApp extends Application {
         root.setOnDragOver(e -> {
             if (e.getDragboard().hasFiles()) {
                 e.acceptTransferModes(TransferMode.COPY);
-                root.setStyle(root.getStyle() + " -fx-border-color: #95a9ff; -fx-border-width: 2;");
+                root.setStyle("-fx-border-color: #126952; -fx-border-width: 2;");
             }
             e.consume();
         });
         root.setOnDragExited(e -> {
-            String fontFamily = LocalStore.isWindows() ? "Microsoft YaHei UI" : "PingFang SC";
-            root.setStyle("-fx-font-family: '" + fontFamily + "', 'Segoe UI', sans-serif;");
+            root.setStyle("");
         });
         root.setOnDragDropped(e -> {
-            String fontFamily = LocalStore.isWindows() ? "Microsoft YaHei UI" : "PingFang SC";
-            root.setStyle("-fx-font-family: '" + fontFamily + "', 'Segoe UI', sans-serif;");
+            root.setStyle("");
             addPaths(e.getDragboard().getFiles().stream().map(File::toPath).toList());
             e.setDropCompleted(true);
             e.consume();
@@ -1181,18 +1184,18 @@ public class MetaTraceApp extends Application {
         serverInput.setPromptText("http://127.0.0.1:8080");
 
         TextField userInput = new TextField();
-        userInput.setPromptText("用户名（如 alice / bob / admin）");
+        userInput.setPromptText("用户名");
 
         PasswordField pwdInput = new PasswordField();
         pwdInput.setPromptText("密码");
 
-        Label statusLbl = lbl("登录后将自动同步最新规则并上报脱敏任务摘要", "muted");
+        Label statusLbl = lbl("登录后同步规则和任务摘要，原文件留在本机。", "muted");
         statusLbl.setWrapText(true);
 
-        Button loginBtn = btn("登录并同步规则", "primary", () -> {});
+        Button loginBtn = btn("登录", "primary", () -> {});
         loginBtn.setMaxWidth(Double.MAX_VALUE);
 
-        Button offlineBtn = btn("仅本机使用（离线模式）", "button", () -> {
+        Button offlineBtn = btn("离线使用", "button", () -> {
             localOnlyMode = true;
             api.clearSession();
             syncQueue.clear();
@@ -1215,14 +1218,14 @@ public class MetaTraceApp extends Application {
             String p = pwdInput.getText();
             if (u.isEmpty() || p.isEmpty()) {
                 statusLbl.setText("请输入用户名和密码");
-                statusLbl.setStyle("-fx-text-fill: #ff8ea3;");
+                statusLbl.setStyle("-fx-text-fill: #ae3d36;");
                 return;
             }
             api.setServerUrl(srv);
             store.saveServerUrl(srv);
             loginBtn.setDisable(true);
             statusLbl.setText("正在验证身份...");
-            statusLbl.setStyle("-fx-text-fill: #95a9ff;");
+            statusLbl.setStyle("-fx-text-fill: #126952;");
 
             Thread.startVirtualThread(() -> {
                 try {
@@ -1250,7 +1253,7 @@ public class MetaTraceApp extends Application {
                     Platform.runLater(() -> {
                         loginBtn.setDisable(false);
                         statusLbl.setText(Objects.toString(ex.getMessage(), "登录失败"));
-                        statusLbl.setStyle("-fx-text-fill: #ff8ea3;");
+                        statusLbl.setStyle("-fx-text-fill: #ae3d36;");
                     });
                 }
             });
@@ -1259,8 +1262,15 @@ public class MetaTraceApp extends Application {
         loginBtn.setOnAction(e -> doLogin.run());
         pwdInput.setOnAction(e -> doLogin.run());
 
+        HBox accounts = hbox(6, qAlice, qBob, qAdmin);
+        accounts.setVisible(false);
+        accounts.managedProperty().bind(accounts.visibleProperty());
+        Button examples = btn("使用演示账号", "ghost", () -> {
+            accounts.setVisible(!accounts.isVisible());
+            dlg.sizeToScene();
+        });
         VBox box = new VBox(11,
-            lbl("净迹 MetaTrace · 统一身份认证", "title"),
+            lbl("登录净迹", "title"),
             lbl("服务地址", "muted"), serverInput,
             lbl("用户名", "muted"), userInput,
             lbl("密码", "muted"), pwdInput,
@@ -1268,8 +1278,7 @@ public class MetaTraceApp extends Application {
             loginBtn,
             offlineBtn,
             new Separator(),
-            lbl("快速填入验收账号：", "muted"),
-            hbox(6, qAlice, qBob, qAdmin)
+            examples, accounts
         );
         box.setPadding(new Insets(22));
         box.setPrefWidth(420);
@@ -1298,7 +1307,7 @@ public class MetaTraceApp extends Application {
         Button submit = btn("确认修改密码", "primary", () -> {
             if (newPwd.getText().length() < 8 || !newPwd.getText().equals(confirmPwd.getText())) {
                 err.setText("新密码需不少于 8 位且两次输入一致");
-                err.setStyle("-fx-text-fill: #ff8ea3;");
+                err.setStyle("-fx-text-fill: #ae3d36;");
                 return;
             }
             Thread.startVirtualThread(() -> {
@@ -1312,7 +1321,7 @@ public class MetaTraceApp extends Application {
                 } catch (Exception ex) {
                     Platform.runLater(() -> {
                         err.setText(ex.getMessage());
-                        err.setStyle("-fx-text-fill: #ff8ea3;");
+                        err.setStyle("-fx-text-fill: #ae3d36;");
                     });
                 }
             });
@@ -1562,16 +1571,9 @@ public class MetaTraceApp extends Application {
     }
 
     private Group welcomeArtwork() {
-        var folder = svg("M30 43 Q30 33 40 33 H81 L98 47 H174 Q184 47 184 57 V130 H30 Z",
-            "linear-gradient(to bottom right,#a8beff,#4755d4)");
-        var page = svg("M59 18 H139 L158 37 V115 H59 Z", "#dce5ff");
-        var fold = svg("M139 18 V37 H158 Z M76 48 H139 V54 H76 Z M76 63 H119 V69 H76 Z", "#9aabec");
-        var cover = svg("M23 79 Q22 70 32 70 H184 Q194 70 192 80 L183 132 Q182 141 172 141 H43 Q33 141 32 131 Z",
-            "linear-gradient(to bottom right,#96cfff,#6d74f8 64%,#8f6ae8)");
-        cover.setStroke(Color.web("#bccaff"));
-        var shield = svg("M87 95 L107 87 L127 95 V106 Q127 121 107 130 Q87 121 87 106 Z M95 106 L104 115 L119 100 L116 97 L104 109 L98 103 Z", "#f4f7ff");
-        var stars = svg("M187 0 Q189 15 203 17 Q189 19 187 34 Q185 19 171 17 Q185 15 187 0 M10 39 Q11 49 20 50 Q11 51 10 61 Q9 51 0 50 Q9 49 10 39", "#aac6ff");
-        return new Group(folder, page, fold, cover, shield, stars);
+        SVGPath icon = svg("M6 17 V8 H21 L26 13 H50 V42 H6 Z M6 20 H50 M28 37 V25 M22 31 L28 25 L34 31", "transparent");
+        icon.setStyle("-fx-fill: transparent; -fx-stroke: #126952; -fx-stroke-width: 2; -fx-stroke-linejoin: round; -fx-stroke-linecap: round;");
+        return new Group(icon);
     }
 
     public static void main(String[] args) {

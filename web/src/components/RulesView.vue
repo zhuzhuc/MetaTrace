@@ -229,7 +229,7 @@ onMounted(load)
             style="padding: 12px; border-radius: 11px; border: 1px solid; cursor: pointer; transition: 0.15s;"
             :style="{
               borderColor: viewingVersion?.id === v.id ? 'var(--accent)' : 'var(--line)',
-              background: viewingVersion?.id === v.id ? 'rgba(149,169,255,0.09)' : '#101626'
+              background: viewingVersion?.id === v.id ? 'rgba(149,169,255,0.09)' : '#f6f7f8'
             }"
             @click="viewingVersion = v"
           >

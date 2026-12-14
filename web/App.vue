@@ -72,7 +72,6 @@ function pickHomeTab(u: UserProfile) {
 function onLoggedIn(u: UserProfile) {
   user.value = u
   currentTab.value = pickHomeTab(u)
-  showToast(`欢迎回来，${u.displayName}（${u.roleName}）`, true)
 }
 
 async function doLogout() {
@@ -174,8 +173,7 @@ onMounted(async () => {
           <strong>{{ currentNavLabel }}</strong>
         </div>
         <div class="topbar-right">
-          <span class="pill" :class="roleClass(user.roleCode)">{{ user.roleName }} · {{ user.roleCode }}</span>
-          <span class="pill pill-green"><Server style="width: 13px; height: 13px;" /> 后端实时同步</span>
+          <span>{{ user.displayName }} · {{ user.roleName }}</span>
         </div>
       </header>
 
