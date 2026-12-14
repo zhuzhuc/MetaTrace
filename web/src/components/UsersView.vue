@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, onMounted, ref } from 'vue'
+import { computed, onMounted, onUnmounted, ref } from 'vue'
 import {
   UserPlus, Search, RefreshCw, Shield, KeyRound, LockOpen, Ban, CheckCircle,
   Copy, Check, X, AlertCircle
@@ -147,7 +147,18 @@ function actionTitle(mode: ActionMode): string {
   }[mode]
 }
 
-onMounted(load)
+function onKeydown(e: KeyboardEvent) {
+  if (e.key === 'Escape') {
+    showCreate.value = false
+    actionModal.value = null
+  }
+}
+
+onMounted(() => {
+  window.addEventListener('keydown', onKeydown)
+  load()
+})
+onUnmounted(() => window.removeEventListener('keydown', onKeydown))
 </script>
 
 <template>

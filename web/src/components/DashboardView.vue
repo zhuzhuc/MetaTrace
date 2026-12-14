@@ -132,7 +132,7 @@ const riskDist = computed(() => {
                   @click="days = n; hoverIdx = null">近 {{ n }} 天</button>
         </div>
         <button class="btn refresh" :disabled="loading" @click="load">
-          <RefreshCw /> {{ loading ? '刷新中' : '刷新' }}
+          <RefreshCw :class="{ spin: loading }" /> {{ loading ? '刷新中' : '刷新' }}
         </button>
       </div>
     </div>

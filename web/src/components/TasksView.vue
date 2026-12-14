@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { onMounted, ref, watch } from 'vue'
+import { onMounted, onUnmounted, ref, watch } from 'vue'
 import { Search, RefreshCw, ChevronRight, AlertCircle, X, FileCheck2 } from 'lucide-vue-next'
 import { api, ApiError } from '../api/client'
 import type { TaskDetail, TaskListItem, UserProfile } from '../types'
@@ -88,7 +88,15 @@ watch(() => props.openTaskId, (id) => {
   }
 }, { immediate: true })
 
-onMounted(load)
+function onKeydown(e: KeyboardEvent) {
+  if (e.key === 'Escape' && detail.value) detail.value = null
+}
+
+onMounted(() => {
+  window.addEventListener('keydown', onKeydown)
+  load()
+})
+onUnmounted(() => window.removeEventListener('keydown', onKeydown))
 </script>
 
 <template>
