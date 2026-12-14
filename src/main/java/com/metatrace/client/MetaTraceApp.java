@@ -144,7 +144,7 @@ public class MetaTraceApp extends Application {
     }
 
     private HBox buildTopBar() {
-        SVGPath mark = svg("M1 7 L16 0 L31 7 L16 15 Z M1 13 L16 21 L31 13 V19 L16 27 L1 19 Z", "#126952");
+        SVGPath mark = svg("M1 7 L16 0 L31 7 L16 15 Z M1 13 L16 21 L31 13 V19 L16 27 L1 19 Z", "#3858ce");
         Label brand = lbl("MetaTrace", "brand");
         Label zh = lbl("净迹桌面端", "muted");
 
@@ -275,7 +275,7 @@ public class MetaTraceApp extends Application {
         String jpegMode = MetadataEngine.resolveExifToolBinary() != null ? "ExifTool 引擎就绪" : "内置纯 Java EXIF/XMP 引擎";
         String osName = LocalStore.isWindows() ? "Windows" : LocalStore.isMac() ? "macOS" : "Linux";
         HBox footer = hbox(10,
-            svg("M0 4 A4 4 0 1 1 8 4 A4 4 0 1 1 0 4", "#126952"),
+            svg("M0 4 A4 4 0 1 1 8 4 A4 4 0 1 1 0 4", "#3858ce"),
             lbl("原文件与元数据原值仅保留在本机 · 平台仅接收脱敏聚合统计", "muted"),
             spacer(),
             lbl(osName + " · " + jpegMode + " · DOCX / XLSX / PPTX / PDF / JPEG", "muted")
@@ -506,7 +506,8 @@ public class MetaTraceApp extends Application {
         // Selection toolbar
         int totalFields = item.scan.entries().size();
         int selCount = item.selectedKeys.size();
-        Label selInfo = lbl("已选 " + selCount + " / " + totalFields + " 项元数据" + (showPlaintext ? " · 当前为本地明文视图" : " · 已隐藏原值"), "muted");
+        Label selInfo = lbl("已选 " + selCount + " / " + totalFields + " 项", "pill");
+        selInfo.getStyleClass().add("pill-blue");
 
         Button selAllBtn = btn("全选", "ghost", () -> {
             item.scan.entries().forEach(e -> item.selectedKeys.add(e.fieldKey()));
@@ -524,7 +525,10 @@ public class MetaTraceApp extends Application {
         });
         invertBtn.getStyleClass().add("btn-sm");
 
-        centerPane.getChildren().add(hbox(8, selInfo, spacer(), selAllBtn, invertBtn));
+        HBox choices = hbox(2, selAllBtn, invertBtn);
+        choices.getStyleClass().add("choice-group");
+        Label displayMode = lbl(showPlaintext ? "明文显示" : "原值已隐藏", "muted");
+        centerPane.getChildren().add(hbox(8, selInfo, displayMode, spacer(), choices));
 
         // Table Header: Checkbox | 字段 & 位置 | 风险 | 清除前 | 清除后 | 状态
         HBox tableHead = buildMetaRowLayout(
@@ -662,9 +666,9 @@ public class MetaTraceApp extends Application {
         }
 
         HBox riskCards = new HBox(8,
-            riskStatCard("高风险", highBefore, highAfter, "#ae3d36"),
-            riskStatCard("中风险", medBefore, medAfter, "#95560c"),
-            riskStatCard("低风险", lowBefore, lowAfter, "#3965a1")
+            riskStatCard("高风险", highBefore, highAfter, "#ba3658"),
+            riskStatCard("中风险", medBefore, medAfter, "#945307"),
+            riskStatCard("低风险", lowBefore, lowAfter, "#365bb2")
         );
         rightPane.getChildren().add(riskCards);
 
@@ -744,7 +748,7 @@ public class MetaTraceApp extends Application {
         root.setOnDragOver(e -> {
             if (e.getDragboard().hasFiles()) {
                 e.acceptTransferModes(TransferMode.COPY);
-                root.setStyle("-fx-border-color: #126952; -fx-border-width: 2;");
+                root.setStyle("-fx-border-color: #3858ce; -fx-border-width: 2;");
             }
             e.consume();
         });
@@ -1218,14 +1222,14 @@ public class MetaTraceApp extends Application {
             String p = pwdInput.getText();
             if (u.isEmpty() || p.isEmpty()) {
                 statusLbl.setText("请输入用户名和密码");
-                statusLbl.setStyle("-fx-text-fill: #ae3d36;");
+                statusLbl.setStyle("-fx-text-fill: #ba3658;");
                 return;
             }
             api.setServerUrl(srv);
             store.saveServerUrl(srv);
             loginBtn.setDisable(true);
             statusLbl.setText("正在验证身份...");
-            statusLbl.setStyle("-fx-text-fill: #126952;");
+            statusLbl.setStyle("-fx-text-fill: #3858ce;");
 
             Thread.startVirtualThread(() -> {
                 try {
@@ -1253,7 +1257,7 @@ public class MetaTraceApp extends Application {
                     Platform.runLater(() -> {
                         loginBtn.setDisable(false);
                         statusLbl.setText(Objects.toString(ex.getMessage(), "登录失败"));
-                        statusLbl.setStyle("-fx-text-fill: #ae3d36;");
+                        statusLbl.setStyle("-fx-text-fill: #ba3658;");
                     });
                 }
             });
@@ -1307,7 +1311,7 @@ public class MetaTraceApp extends Application {
         Button submit = btn("确认修改密码", "primary", () -> {
             if (newPwd.getText().length() < 8 || !newPwd.getText().equals(confirmPwd.getText())) {
                 err.setText("新密码需不少于 8 位且两次输入一致");
-                err.setStyle("-fx-text-fill: #ae3d36;");
+                err.setStyle("-fx-text-fill: #ba3658;");
                 return;
             }
             Thread.startVirtualThread(() -> {
@@ -1321,7 +1325,7 @@ public class MetaTraceApp extends Application {
                 } catch (Exception ex) {
                     Platform.runLater(() -> {
                         err.setText(ex.getMessage());
-                        err.setStyle("-fx-text-fill: #ae3d36;");
+                        err.setStyle("-fx-text-fill: #ba3658;");
                     });
                 }
             });
@@ -1572,7 +1576,7 @@ public class MetaTraceApp extends Application {
 
     private Group welcomeArtwork() {
         SVGPath icon = svg("M6 17 V8 H21 L26 13 H50 V42 H6 Z M6 20 H50 M28 37 V25 M22 31 L28 25 L34 31", "transparent");
-        icon.setStyle("-fx-fill: transparent; -fx-stroke: #126952; -fx-stroke-width: 2; -fx-stroke-linejoin: round; -fx-stroke-linecap: round;");
+        icon.setStyle("-fx-fill: transparent; -fx-stroke: #3858ce; -fx-stroke-width: 2; -fx-stroke-linejoin: round; -fx-stroke-linecap: round;");
         return new Group(icon);
     }
 

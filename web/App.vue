@@ -173,7 +173,8 @@ onMounted(async () => {
           <strong>{{ currentNavLabel }}</strong>
         </div>
         <div class="topbar-right">
-          <span>{{ user.displayName }} · {{ user.roleName }}</span>
+          <span>{{ user.displayName }}</span>
+          <span class="pill pill-blue">{{ user.roleName }}</span>
         </div>
       </header>
 

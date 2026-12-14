@@ -2,7 +2,7 @@
 import { computed, onMounted, ref, watch } from 'vue'
 import {
   ScanLine, ShieldAlert, AlertTriangle, CircleCheck,
-  CalendarDays, RefreshCw, ArrowRight, ChevronRight, AlertCircle
+  RefreshCw, ArrowRight, ChevronRight, AlertCircle
 } from 'lucide-vue-next'
 import { api, ApiError } from '../api/client'
 import type { StatsResponse, TaskListItem, UserProfile } from '../types'
@@ -49,7 +49,7 @@ const kpis = computed(() => {
       value: s ? s.scannedFiles.toLocaleString() : '—',
       hint: s ? `任务 ${s.totalTasks} 次 · 失败/跳过 ${s.failedFiles + s.skippedFiles}` : '',
       icon: ScanLine,
-      color: '#3965a1',
+      color: '#5375db',
       bg: 'rgba(147, 170, 255, 0.14)',
       filter: {} as Record<string, string>,
     },
@@ -58,7 +58,7 @@ const kpis = computed(() => {
       value: s ? s.highRiskBefore.toLocaleString() : '—',
       hint: s ? `总命中 ${s.hitFiles} 个文件` : '',
       icon: ShieldAlert,
-      color: '#ae3d36',
+      color: '#ed758d',
       bg: 'rgba(255, 133, 157, 0.14)',
       filter: { risk: 'HIGH' } as Record<string, string>,
     },
@@ -67,7 +67,7 @@ const kpis = computed(() => {
       value: s ? s.highRiskAfter.toLocaleString() : '—',
       hint: s ? `部分清理 ${s.partialFiles} · 未处理 ${s.untouchedFiles}` : '',
       icon: AlertTriangle,
-      color: '#95560c',
+      color: '#f3bf67',
       bg: 'rgba(255, 191, 113, 0.14)',
       filter: { status: 'PARTIAL' } as Record<string, string>,
     },
@@ -76,7 +76,7 @@ const kpis = computed(() => {
       value: s ? (s.cleanRate !== null ? `${s.cleanRate.toFixed(1)}%` : '暂无数据') : '—',
       hint: s ? `复检无残留 ${s.cleanedFiles} / 命中 ${s.hitFiles}` : '',
       icon: CircleCheck,
-      color: '#126952',
+      color: '#28a693',
       bg: 'rgba(88, 223, 185, 0.14)',
       filter: { status: 'CLEANED' } as Record<string, string>,
     },
@@ -96,14 +96,14 @@ function poly(key: 'hit' | 'cleaned') {
 
 const riskDist = computed(() => {
   const s = stats.value
-  if (!s) return { total: 0, items: [] as { label: string; count: number; color: string }[], bg: '#dfe4e3' }
+  if (!s) return { total: 0, items: [] as { label: string; count: number; color: string }[], bg: '#e2e7f0' }
   const items = [
-    { label: '高风险', count: s.highRiskBefore, color: '#ae3d36' },
-    { label: '中风险', count: s.mediumRiskBefore, color: '#95560c' },
-    { label: '低风险', count: s.lowRiskBefore, color: '#3965a1' },
+    { label: '高风险', count: s.highRiskBefore, color: '#ed758d' },
+    { label: '中风险', count: s.mediumRiskBefore, color: '#f3bf67' },
+    { label: '低风险', count: s.lowRiskBefore, color: '#5375db' },
   ]
   const total = items.reduce((a, b) => a + b.count, 0)
-  if (total === 0) return { total: 0, items, bg: '#dfe4e3' }
+  if (total === 0) return { total: 0, items, bg: '#e2e7f0' }
   let start = 0
   const stops = items
     .filter(x => x.count > 0)
@@ -126,17 +126,13 @@ const riskDist = computed(() => {
         </p>
       </div>
       <div class="head-actions">
-        <div class="search-box" style="min-width: auto; padding: 0 10px;">
-          <CalendarDays />
-          <select v-model="days" class="select" style="border: 0; background: transparent; padding: 7px 4px;">
-            <option :value="7">近 7 天</option>
-            <option :value="14">近 14 天</option>
-            <option :value="30">近 30 天</option>
-            <option :value="90">近 90 天</option>
-          </select>
+        <div class="range-picker" role="group" aria-label="统计时间范围">
+          <button v-for="n in [7, 14, 30, 90]" :key="n" type="button"
+                  :aria-pressed="days === n" :disabled="loading"
+                  @click="days = n; hoverIdx = null">近 {{ n }} 天</button>
         </div>
-        <button class="btn" :disabled="loading" @click="load">
-          <RefreshCw /> {{ loading ? '刷新中...' : '刷新数据' }}
+        <button class="btn refresh" :disabled="loading" @click="load">
+          <RefreshCw /> {{ loading ? '刷新中' : '刷新' }}
         </button>
       </div>
     </div>
@@ -148,7 +144,7 @@ const riskDist = computed(() => {
     </div>
 
     <div class="kpi-grid">
-      <div
+      <button type="button"
         v-for="k in kpis"
         :key="k.label"
         class="kpi-card"
@@ -160,7 +156,7 @@ const riskDist = computed(() => {
         </div>
         <div class="kpi-value">{{ k.value }}</div>
         <div class="kpi-hint">{{ k.hint }}</div>
-      </div>
+      </button>
     </div>
 
     <div class="charts-grid">
@@ -168,28 +164,28 @@ const riskDist = computed(() => {
         <div style="display: flex; align-items: center; justify-content: space-between; gap: 12px;">
           <h2 style="margin: 0; font-size: 15.5px;">每日风险检测与清理趋势</h2>
           <div style="display: flex; gap: 14px; font-size: 12px; color: var(--text-soft);">
-            <span style="display: inline-flex; align-items: center; gap: 6px;"><i class="dot" style="background: #3965a1;" /> 命中文件</span>
-            <span style="display: inline-flex; align-items: center; gap: 6px;"><i class="dot" style="background: #126952;" /> 已清理</span>
+            <span style="display: inline-flex; align-items: center; gap: 6px;"><i class="dot" style="background: #5375db;" /> 命中文件</span>
+            <span style="display: inline-flex; align-items: center; gap: 6px;"><i class="dot" style="background: #28a693;" /> 已清理</span>
           </div>
         </div>
         <div v-if="trend.length" class="chart-plot">
           <svg viewBox="-40 -10 660 205" @mouseleave="hoverIdx = null">
             <defs>
               <linearGradient id="mtArea" x1="0" x2="0" y1="0" y2="1">
-                <stop stop-color="#3965a1" stop-opacity="0.32" />
-                <stop offset="1" stop-color="#3965a1" stop-opacity="0" />
+                <stop stop-color="#5375db" stop-opacity="0.14" />
+                <stop offset="1" stop-color="#5375db" stop-opacity="0" />
               </linearGradient>
             </defs>
             <g v-for="n in 5" :key="n">
-              <line x1="0" x2="600" :y1="42 * (n - 1)" :y2="42 * (n - 1)" stroke="#dfe4e3" stroke-dasharray="4 4" />
+              <line x1="0" x2="600" :y1="42 * (n - 1)" :y2="42 * (n - 1)" stroke="#e2e7f0" stroke-dasharray="4 4" />
               <text x="-10" :y="42 * (n - 1) + 4" text-anchor="end">{{ Math.round((peak * (5 - n)) / 4) }}</text>
             </g>
             <polygon :points="`0,168 ${poly('hit')} 600,168`" fill="url(#mtArea)" />
-            <polyline :points="poly('hit')" stroke="#3965a1" stroke-width="2.8" fill="none" stroke-linejoin="round" />
-            <polyline :points="poly('cleaned')" stroke="#126952" stroke-width="2.8" fill="none" stroke-linejoin="round" />
+            <polyline :points="poly('hit')" stroke="#5375db" stroke-width="2.8" fill="none" stroke-linejoin="round" />
+            <polyline :points="poly('cleaned')" stroke="#28a693" stroke-width="2.8" fill="none" stroke-linejoin="round" />
             <g v-for="(p, i) in trend" :key="p.date">
-              <circle :cx="tx(i)" :cy="ty(p.hit)" :r="hoverIdx === i ? 5.5 : 3.2" fill="#ffffff" stroke="#3965a1" stroke-width="2.3" />
-              <circle :cx="tx(i)" :cy="ty(p.cleaned)" :r="hoverIdx === i ? 5.5 : 3.2" fill="#ffffff" stroke="#126952" stroke-width="2.3" />
+              <circle :cx="tx(i)" :cy="ty(p.hit)" :r="hoverIdx === i ? 5.5 : 3.2" fill="#ffffff" stroke="#5375db" stroke-width="2.3" />
+              <circle :cx="tx(i)" :cy="ty(p.cleaned)" :r="hoverIdx === i ? 5.5 : 3.2" fill="#ffffff" stroke="#28a693" stroke-width="2.3" />
               <text v-if="i % Math.max(1, Math.ceil(trend.length / 7)) === 0 || i === trend.length - 1" :x="tx(i)" y="190" text-anchor="middle">{{ p.date }}</text>
               <rect
                 :x="tx(i) - (600 / Math.max(1, trend.length)) / 2"
