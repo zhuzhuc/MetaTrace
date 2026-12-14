@@ -1,12 +1,13 @@
 <script setup lang="ts">
 import { computed, onMounted, ref } from 'vue'
 import {
-  Layers, LayoutDashboard, ListChecks, SlidersHorizontal, Users, ShieldCheck,
+  Layers, FolderOpen, LayoutDashboard, ListChecks, SlidersHorizontal, Users, ShieldCheck,
   FileSearch, UserCircle, LogOut, ChevronRight, Server, CheckCircle2, AlertCircle
 } from 'lucide-vue-next'
 import { api, setAuthLostHandler } from './src/api/client'
 import type { UserProfile } from './src/types'
 import { roleClass } from './src/utils/format'
+import Workspace from './src/components/Workspace.vue'
 import LoginView from './src/components/LoginView.vue'
 import DashboardView from './src/components/DashboardView.vue'
 import TasksView from './src/components/TasksView.vue'
@@ -47,6 +48,7 @@ const navItems = computed<NavDef[]>(() => {
   }
   const perms = new Set(user.value.permissions)
   const defs: NavDef[] = [
+    { id: 'workspace', label: '文件工作台', icon: FolderOpen, group: '监测中心', perm: 'task:create' },
     { id: 'dashboard', label: '风险概览', icon: LayoutDashboard, group: '监测中心', perm: 'stats:read' },
     { id: 'tasks', label: user.value.dataScope === 'SELF' ? '我的任务' : '清理记录', icon: ListChecks, group: '监测中心', perm: 'task:read' },
     { id: 'rules', label: '清理规则', icon: SlidersHorizontal, group: '策略管理', perm: 'rule:read' },
@@ -66,6 +68,7 @@ const currentNavLabel = computed(() => navItems.value.find(n => n.id === current
 
 function pickHomeTab(u: UserProfile) {
   if (u.mustChangePassword) return 'profile'
+  if (u.permissions.includes('task:create')) return 'workspace'
   return u.homeRoute || 'dashboard'
 }
 
@@ -179,8 +182,9 @@ onMounted(async () => {
       </header>
 
       <div class="content">
+        <Workspace v-if="currentTab === 'workspace' && user.permissions.includes('task:create') && !user.mustChangePassword" />
         <DashboardView
-          v-if="currentTab === 'dashboard'"
+          v-else-if="currentTab === 'dashboard'"
           :user="user"
           @navigate="handleNavigate"
           @open-task="handleOpenTask"

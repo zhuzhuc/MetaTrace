@@ -850,3 +850,23 @@ button:focus-visible, summary:focus-visible { outline: 2px solid var(--accent); 
   .head-actions { gap: 6px; }
   .head-actions .refresh { padding: 8px 11px; }
 }
+
+/* Workspace navigation */
+@media(min-width:861px){
+ .sidebar {background:#16213a;border:0;color:white;width:226px;padding:26px 16px}
+ .main-area {margin-left:226px}
+ .sidebar .brand-logo,.sidebar .brand-sub,.sidebar .user-meta span {color:#b0c1ea}
+ .sidebar .brand {padding-bottom:32px}
+ .sidebar .nav-section {color:#96a6c7;letter-spacing:1px;margin-top:8px}
+ .sidebar .nav-item,.sidebar .btn {color:#d5def3;background:transparent;border-color:#374561}
+ .sidebar .nav-item:hover,.sidebar .btn:hover,.sidebar .user-card:hover {background:#233251;color:white}
+ .sidebar .nav-item.active {background:#e2ebff;color:#203e8e}
+ .sidebar-footer {border-color:#34415d}
+ .content {padding:36px 4%}
+ .topbar {background:transparent;border:0;padding:0 4%;height:54px}
+ .card,.kpi-grid {border-color:#e6eaf2}
+}
+@media(max-width:860px){
+ .sidebar nav {display:flex;flex-wrap:nowrap;overflow-x:auto;scrollbar-width:thin}
+ .nav-item{white-space:nowrap;flex-shrink:0}
+}
