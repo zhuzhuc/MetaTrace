@@ -1,0 +1,96 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 920 398" width="2760" height="1194" shape-rendering="geometricPrecision" text-rendering="geometricPrecision">
+  <defs>
+    <style>
+      .f { font-family: -apple-system, BlinkMacSystemFont, "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", "Segoe UI", sans-serif; }
+      .title { font-size: 20px; font-weight: 800; fill: #0F172A; }
+      .sub { font-size: 12px; font-weight: 500; fill: #334155; }
+      .zone { font-size: 13px; font-weight: 800; }
+      .ct { font-size: 12.5px; font-weight: 700; fill: #0F172A; }
+      .cs { font-size: 11.4px; font-weight: 500; fill: #1E293B; }
+      .lbl { font-size: 11px; font-weight: 700; }
+      .warn { font-size: 11.5px; font-weight: 800; fill: #B91C1C; }
+    </style>
+    <marker id="aB" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto"><path d="M 1 1.5 L 8.5 5 L 1 8.5 Z" fill="#2563EB"/></marker>
+    <marker id="aG" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto"><path d="M 1 1.5 L 8.5 5 L 1 8.5 Z" fill="#059669"/></marker>
+    <marker id="aR" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto"><path d="M 1 1.5 L 8.5 5 L 1 8.5 Z" fill="#DC2626"/></marker>
+  </defs>
+
+  <rect width="920" height="398" rx="14" fill="#FFFFFF" stroke="#CBD5E1" stroke-width="1.5"/>
+  <text x="24" y="34" class="f title">净迹 MetaTrace · 桌面客户端 UI 线程与后台工作线程边界图</text>
+  <text x="896" y="34" text-anchor="end" class="f sub">耗时 I/O 全在工作线程 · 取消标志线程安全 · 绝不阻塞界面</text>
+  <line x1="24" y1="48" x2="896" y2="48" stroke="#E2E8F0" stroke-width="1.5"/>
+
+  <!-- Swimlane 1: JavaFX Application Thread -->
+  <rect x="20" y="60" width="880" height="128" rx="10" fill="#EFF6FF" stroke="#60A5FA" stroke-width="1.5"/>
+  <rect x="20" y="60" width="124" height="128" rx="10" fill="#2563EB"/><rect x="134" y="60" width="10" height="128" fill="#2563EB"/>
+  <text x="82" y="118" text-anchor="middle" class="f ct" fill="#FFFFFF">JavaFX</text>
+  <text x="82" y="138" text-anchor="middle" class="f ct" fill="#FFFFFF">UI 主线程</text>
+
+  <g transform="translate(160, 80)">
+    <rect width="154" height="88" rx="8" fill="#FFFFFF" stroke="#60A5FA" stroke-width="1.4"/>
+    <text x="77" y="26" text-anchor="middle" class="f ct">1. 启动扫描/清理</text>
+    <text x="77" y="48" text-anchor="middle" class="f cs">校验目录与规则版本</text>
+    <text x="77" y="68" text-anchor="middle" class="f cs">置灰提交防重复点击</text>
+  </g>
+  <g transform="translate(362, 80)">
+    <rect width="154" height="88" rx="8" fill="#FFFFFF" stroke="#60A5FA" stroke-width="1.4"/>
+    <text x="77" y="26" text-anchor="middle" class="f ct">3. 刷新进度条</text>
+    <text x="77" y="48" text-anchor="middle" class="f cs">Platform.runLater</text>
+    <text x="77" y="68" text-anchor="middle" class="f cs">逐项更新状态与计数</text>
+  </g>
+  <g transform="translate(564, 80)">
+    <rect width="148" height="88" rx="8" fill="#FFFFFF" stroke="#60A5FA" stroke-width="1.4"/>
+    <text x="74" y="26" text-anchor="middle" class="f ct">5. 结果与对比页</text>
+    <text x="74" y="48" text-anchor="middle" class="f cs">渲染遮罩/前后差异</text>
+    <text x="74" y="68" text-anchor="middle" class="f cs">按钮与状态复位</text>
+  </g>
+  <g transform="translate(740, 80)">
+    <rect width="146" height="88" rx="8" fill="#FEF2F2" stroke="#F87171" stroke-width="1.4"/>
+    <text x="73" y="26" text-anchor="middle" class="f ct" fill="#B91C1C">取消 / 关窗退出</text>
+    <text x="73" y="48" text-anchor="middle" class="f cs">进行中任务先弹窗确认</text>
+    <text x="73" y="68" text-anchor="middle" class="f cs">置位取消标志等停机</text>
+  </g>
+
+  <!-- Swimlane 2: Background Worker Thread -->
+  <rect x="20" y="206" width="880" height="128" rx="10" fill="#ECFDF5" stroke="#34D399" stroke-width="1.5"/>
+  <rect x="20" y="206" width="124" height="128" rx="10" fill="#059669"/><rect x="134" y="206" width="10" height="128" fill="#059669"/>
+  <text x="82" y="264" text-anchor="middle" class="f ct" fill="#FFFFFF">后台工作</text>
+  <text x="82" y="284" text-anchor="middle" class="f ct" fill="#FFFFFF">线程池</text>
+
+  <g transform="translate(160, 226)">
+    <rect width="154" height="88" rx="8" fill="#FFFFFF" stroke="#10B981" stroke-width="1.4"/>
+    <text x="77" y="26" text-anchor="middle" class="f ct">2. 本地解析与清理</text>
+    <text x="77" y="48" text-anchor="middle" class="f cs">MetadataEngine 执行</text>
+    <text x="77" y="68" text-anchor="middle" class="f cs">单文件异常局部隔离</text>
+  </g>
+  <g transform="translate(362, 226)">
+    <rect width="154" height="88" rx="8" fill="#FFFFFF" stroke="#10B981" stroke-width="1.4"/>
+    <text x="77" y="26" text-anchor="middle" class="f ct">4. 复检与异步同步</text>
+    <text x="77" y="48" text-anchor="middle" class="f cs">原子生成 _clean 副本</text>
+    <text x="77" y="68" text-anchor="middle" class="f cs">ApiClient 上报/入队</text>
+  </g>
+  <g transform="translate(564, 226)">
+    <rect width="322" height="88" rx="8" fill="#FFFBEB" stroke="#F59E0B" stroke-width="1.4"/>
+    <text x="161" y="26" text-anchor="middle" class="f ct" fill="#92400E">安全中止与临时文件清扫 (F05 / P12)</text>
+    <text x="161" y="50" text-anchor="middle" class="f cs">检测到取消标志：立刻停止后续文件并删除未完成临时文件</text>
+    <text x="161" y="70" text-anchor="middle" class="f cs">完整保留原件、已完成 _clean 副本及原账号待同步队列</text>
+  </g>
+
+  <!-- Arrows between Swimlanes -->
+  <path d="M 237 168 L 237 224" stroke="#2563EB" stroke-width="2" fill="none" marker-end="url(#aB)"/>
+  <text x="245" y="201" class="f lbl" fill="#1D4ED8">异步派发</text>
+
+  <path d="M 314 270 L 360 270" stroke="#059669" stroke-width="2" fill="none" marker-end="url(#aG)"/>
+  <path d="M 439 226 L 439 170" stroke="#059669" stroke-width="2" fill="none" marker-end="url(#aG)"/>
+  <text x="447" y="201" class="f lbl" fill="#047857">进度回调</text>
+
+  <path d="M 516 124 L 562 124" stroke="#2563EB" stroke-width="2" fill="none" marker-end="url(#aB)"/>
+
+  <path d="M 813 168 L 813 224" stroke="#DC2626" stroke-width="2" stroke-dasharray="4 3" fill="none" marker-end="url(#aR)"/>
+  <text x="805" y="201" text-anchor="end" class="f lbl" fill="#B91C1C">线程安全取消信号</text>
+
+  <!-- Footer Three Iron Rules -->
+  <rect x="20" y="348" width="880" height="36" rx="8" fill="#FEF2F2" stroke="#F87171" stroke-width="1.4"/>
+  <text x="34" y="371" class="f warn">三条线程铁律：</text>
+  <text x="134" y="371" class="f cs" fill="#7F1D1D">① 工作线程严禁直改 JavaFX 控件　② UI 线程严禁执行磁盘/网络 I/O　③ 退出与取消必先停线程并清临时文件</text>
+</svg>

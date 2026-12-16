@@ -1,0 +1,137 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 920 424" width="2760" height="1272" shape-rendering="geometricPrecision" text-rendering="geometricPrecision">
+  <defs>
+    <style>
+      .f { font-family: -apple-system, BlinkMacSystemFont, "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", "Segoe UI", sans-serif; }
+      .title { font-size: 20px; font-weight: 800; fill: #0F172A; }
+      .sub { font-size: 12px; font-weight: 500; fill: #334155; }
+      .cw { font-size: 12.5px; font-weight: 700; fill: #FFFFFF; }
+      .ct { font-size: 12.5px; font-weight: 700; fill: #0F172A; }
+      .cs { font-size: 11.4px; font-weight: 500; fill: #1E293B; }
+      .lbl { font-size: 11px; font-weight: 800; }
+      .ok { fill: #047857; }
+      .err { fill: #B91C1C; }
+    </style>
+    <marker id="aB" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto"><path d="M 1 1.5 L 8.5 5 L 1 8.5 Z" fill="#2563EB"/></marker>
+    <marker id="aG" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto"><path d="M 1 1.5 L 8.5 5 L 1 8.5 Z" fill="#059669"/></marker>
+    <marker id="aR" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto"><path d="M 1 1.5 L 8.5 5 L 1 8.5 Z" fill="#DC2626"/></marker>
+    <marker id="aA" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto"><path d="M 1 1.5 L 8.5 5 L 1 8.5 Z" fill="#D97706"/></marker>
+  </defs>
+
+  <rect width="920" height="424" rx="14" fill="#FFFFFF" stroke="#CBD5E1" stroke-width="1.5"/>
+  <text x="24" y="34" class="f title">净迹 MetaTrace · /api/v1 安全过滤链、两阶段授权与审计链路图</text>
+  <text x="896" y="34" text-anchor="end" class="f sub">默认拒绝 · 实时回查会话 · 越权独立事务写审计</text>
+  <line x1="24" y1="48" x2="896" y2="48" stroke="#E2E8F0" stroke-width="1.5"/>
+
+  <!-- Main Request Pipeline Band -->
+  <rect x="20" y="60" width="880" height="176" rx="10" fill="#F5F3FF" stroke="#C4B5FD" stroke-width="1.5"/>
+  <text x="34" y="82" class="f lbl" fill="#5B21B6">正向请求处理链路（每一步均遵循默认拒绝原则）</text>
+
+  <!-- Step 1: JWT & Session -->
+  <g transform="translate(32, 94)">
+    <rect x="2" y="3" width="146" height="124" rx="8" fill="#0F172A" fill-opacity="0.06"/>
+    <rect width="146" height="124" rx="8" fill="#FFFFFF" stroke="#7C3AED" stroke-width="1.5"/>
+    <rect width="146" height="28" rx="8" fill="#7C3AED"/><rect y="18" width="146" height="10" fill="#7C3AED"/>
+    <text x="73" y="19" text-anchor="middle" class="f cw">1. JWT 与会话核查</text>
+    <text x="73" y="50" text-anchor="middle" class="f cs">验签 / 过期 / 受众</text>
+    <text x="73" y="72" text-anchor="middle" class="f cs">实时回查 sessions</text>
+    <text x="73" y="94" text-anchor="middle" class="f cs">核对账号启用与角色</text>
+    <text x="73" y="114" text-anchor="middle" class="f lbl" fill="#6D28D9">Cookie 校验 CSRF</text>
+  </g>
+
+  <!-- Step 2: Must Change Password -->
+  <g transform="translate(206, 94)">
+    <rect x="2" y="3" width="146" height="124" rx="8" fill="#0F172A" fill-opacity="0.06"/>
+    <rect width="146" height="124" rx="8" fill="#FFFFFF" stroke="#7C3AED" stroke-width="1.5"/>
+    <rect width="146" height="28" rx="8" fill="#7C3AED"/><rect y="18" width="146" height="10" fill="#7C3AED"/>
+    <text x="73" y="19" text-anchor="middle" class="f cw">2. 强制改密门禁</text>
+    <text x="73" y="50" text-anchor="middle" class="f cs">检查首登/重置标志</text>
+    <text x="73" y="72" text-anchor="middle" class="f cs">仅放行 /auth/me</text>
+    <text x="73" y="94" text-anchor="middle" class="f cs">改密、刷新、注销</text>
+    <text x="73" y="114" text-anchor="middle" class="f lbl" fill="#6D28D9">其余业务一律拦截</text>
+  </g>
+
+  <!-- Step 3: Two-Stage AuthGuard -->
+  <g transform="translate(380, 94)">
+    <rect x="2" y="3" width="154" height="124" rx="8" fill="#0F172A" fill-opacity="0.06"/>
+    <rect width="154" height="124" rx="8" fill="#FFFFFF" stroke="#2563EB" stroke-width="1.6"/>
+    <rect width="154" height="28" rx="8" fill="#2563EB"/><rect y="18" width="154" height="10" fill="#2563EB"/>
+    <text x="77" y="19" text-anchor="middle" class="f cw">3. 两阶段 RBAC 授权</text>
+    <text x="77" y="52" text-anchor="middle" class="f ct" fill="#1E3A8A">① 功能权限校验</text>
+    <text x="77" y="72" text-anchor="middle" class="f cs">9 项权限三权分立</text>
+    <text x="77" y="94" text-anchor="middle" class="f ct" fill="#1E3A8A">② 数据范围注入</text>
+    <text x="77" y="114" text-anchor="middle" class="f cs">USER 强制按本人过滤</text>
+  </g>
+
+  <!-- Step 4: Controller Whitelist -->
+  <g transform="translate(562, 94)">
+    <rect x="2" y="3" width="146" height="124" rx="8" fill="#0F172A" fill-opacity="0.06"/>
+    <rect width="146" height="124" rx="8" fill="#FFFFFF" stroke="#059669" stroke-width="1.5"/>
+    <rect width="146" height="28" rx="8" fill="#059669"/><rect y="18" width="146" height="10" fill="#059669"/>
+    <text x="73" y="19" text-anchor="middle" class="f cw">4. Controller 校验</text>
+    <text x="73" y="50" text-anchor="middle" class="f cs">严格白名单反序列化</text>
+    <text x="73" y="72" text-anchor="middle" class="f cs">拒收未知字段/负数</text>
+    <text x="73" y="94" text-anchor="middle" class="f cs">长度/格式/理由校验</text>
+    <text x="73" y="114" text-anchor="middle" class="f lbl ok">不直连 Repository</text>
+  </g>
+
+  <!-- Step 5: Service TX -->
+  <g transform="translate(736, 94)">
+    <rect x="2" y="3" width="152" height="124" rx="8" fill="#0F172A" fill-opacity="0.06"/>
+    <rect width="152" height="124" rx="8" fill="#FFFFFF" stroke="#D97706" stroke-width="1.5"/>
+    <rect width="152" height="28" rx="8" fill="#D97706"/><rect y="18" width="152" height="10" fill="#D97706"/>
+    <text x="76" y="19" text-anchor="middle" class="f cw">5. Service 事务提交</text>
+    <text x="76" y="50" text-anchor="middle" class="f cs">并发锁 / 乐观锁 409</text>
+    <text x="76" y="72" text-anchor="middle" class="f cs">幂等去重入 MySQL</text>
+    <text x="76" y="94" text-anchor="middle" class="f lbl" fill="#B45309">业务 + 审计同事务</text>
+    <text x="76" y="114" text-anchor="middle" class="f cs">任一失败整体回滚</text>
+  </g>
+
+  <!-- Forward Arrows -->
+  <path d="M 178 156 L 204 156" stroke="#2563EB" stroke-width="2.2" fill="none" marker-end="url(#aB)"/>
+  <path d="M 352 156 L 378 156" stroke="#2563EB" stroke-width="2.2" fill="none" marker-end="url(#aB)"/>
+  <path d="M 534 156 L 560 156" stroke="#059669" stroke-width="2.2" fill="none" marker-end="url(#aG)"/>
+  <path d="M 708 156 L 734 156" stroke="#D97706" stroke-width="2.2" fill="none" marker-end="url(#aA)"/>
+
+  <!-- Exception & Audit Response Band -->
+  <rect x="20" y="254" width="880" height="150" rx="10" fill="#FEF2F2" stroke="#F87171" stroke-width="1.5"/>
+  <text x="34" y="276" class="f lbl err">拦截响应、异常状态码映射与独立审计通道（GlobalExceptionHandler 统一输出，绝不泄露堆栈）</text>
+
+  <g transform="translate(32, 290)">
+    <rect width="146" height="96" rx="8" fill="#FFFFFF" stroke="#F87171" stroke-width="1.4"/>
+    <text x="73" y="26" text-anchor="middle" class="f ct" fill="#B91C1C">401 未认证</text>
+    <text x="73" y="48" text-anchor="middle" class="f cs">过期/撤销/停用</text>
+    <text x="73" y="68" text-anchor="middle" class="f cs">触发一次合并刷新</text>
+    <text x="73" y="86" text-anchor="middle" class="f cs">失败回登录页</text>
+  </g>
+
+  <g transform="translate(206, 290)">
+    <rect width="328" height="96" rx="8" fill="#FFFFFF" stroke="#F59E0B" stroke-width="1.5"/>
+    <text x="164" y="26" text-anchor="middle" class="f ct" fill="#B91C1C">403 禁止访问 / 404 越权防探测</text>
+    <text x="164" y="49" text-anchor="middle" class="f cs">无权限/改密门禁/CSRF → 403；他人单条任务 → 404</text>
+    <text x="164" y="70" text-anchor="middle" class="f lbl" fill="#B45309">独立事务写入授权失败审计（不随主请求回滚丢失）</text>
+    <text x="164" y="88" text-anchor="middle" class="f cs">前端严禁对 403/404 发起自动续期 (P10)</text>
+  </g>
+
+  <g transform="translate(562, 290)">
+    <rect width="146" height="96" rx="8" fill="#FFFFFF" stroke="#F87171" stroke-width="1.4"/>
+    <text x="73" y="26" text-anchor="middle" class="f ct" fill="#B91C1C">400 参数非法</text>
+    <text x="73" y="48" text-anchor="middle" class="f cs">夹带未知字段</text>
+    <text x="73" y="68" text-anchor="middle" class="f cs">负数/边界超限</text>
+    <text x="73" y="86" text-anchor="middle" class="f cs">不重试不变更</text>
+  </g>
+
+  <g transform="translate(736, 290)">
+    <rect width="152" height="96" rx="8" fill="#FFFFFF" stroke="#F59E0B" stroke-width="1.4"/>
+    <text x="76" y="26" text-anchor="middle" class="f ct" fill="#B45309">409 冲突 / 423 锁定</text>
+    <text x="76" y="48" text-anchor="middle" class="f cs">规则并发冲突 409</text>
+    <text x="76" y="68" text-anchor="middle" class="f cs">异内容重传 409</text>
+    <text x="76" y="86" text-anchor="middle" class="f cs">5 错锁定 423</text>
+  </g>
+
+  <!-- Down Rejection Arrows -->
+  <path d="M 105 218 L 105 288" stroke="#DC2626" stroke-width="1.8" stroke-dasharray="4 3" fill="none" marker-end="url(#aR)"/>
+  <path d="M 279 218 L 279 288" stroke="#DC2626" stroke-width="1.8" stroke-dasharray="4 3" fill="none" marker-end="url(#aR)"/>
+  <path d="M 457 218 L 457 288" stroke="#DC2626" stroke-width="1.8" stroke-dasharray="4 3" fill="none" marker-end="url(#aR)"/>
+  <path d="M 635 218 L 635 288" stroke="#DC2626" stroke-width="1.8" stroke-dasharray="4 3" fill="none" marker-end="url(#aR)"/>
+  <path d="M 812 218 L 812 288" stroke="#D97706" stroke-width="1.8" stroke-dasharray="4 3" fill="none" marker-end="url(#aA)"/>
+</svg>
