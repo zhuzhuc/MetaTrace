@@ -7,10 +7,13 @@ import org.apache.pdfbox.Loader;
 import org.apache.pdfbox.pdmodel.PDDocument;
 import org.apache.pdfbox.pdmodel.PDPage;
 import org.apache.pdfbox.pdmodel.common.PDMetadata;
+import org.apache.pdfbox.pdmodel.encryption.AccessPermission;
+import org.apache.pdfbox.pdmodel.encryption.StandardProtectionPolicy;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
 import java.io.ByteArrayOutputStream;
+import java.io.RandomAccessFile;
 import java.nio.ByteBuffer;
 import java.nio.ByteOrder;
 import java.nio.charset.StandardCharsets;
@@ -195,5 +198,56 @@ class MetadataEngineTest {
         ScanResult before = MetadataEngine.scan(pdf, RuleSet.builtInDefault());
         Files.writeString(pdf, "tampered");
         assertThrows(Exception.class, () -> MetadataEngine.clean(before, Set.of("author"), null, RuleSet.builtInDefault()));
+    }
+
+    @Test
+    void f04_mixedBatchClassifiesEachFileAndNeverOverwritesExistingCopy() throws Exception {
+        // 1) 正常文件：可检测、可清理
+        Path normal = createSampleDocx();
+        ScanResult normalScan = MetadataEngine.scan(normal, RuleSet.builtInDefault());
+        assertFalse(normalScan.entries().isEmpty(), "正常 DOCX 应命中元数据");
+
+        // 2) 超限文件：超过 100 MB 应跳过并说明原因
+        Path oversize = dir.resolve("oversize.docx");
+        try (RandomAccessFile raf = new RandomAccessFile(oversize.toFile(), "rw")) {
+            raf.setLength(101L * 1024 * 1024);
+        }
+        Exception oversizeErr = assertThrows(Exception.class,
+            () -> MetadataEngine.scan(oversize, RuleSet.builtInDefault()));
+        assertTrue(oversizeErr.getMessage().contains("100 MB"), oversizeErr.getMessage());
+
+        // 3) 损坏文件：扩展名合法但内容不是 OOXML 包
+        Path broken = dir.resolve("broken.docx");
+        Files.writeString(broken, "this is not a zip package");
+        assertThrows(Exception.class, () -> MetadataEngine.scan(broken, RuleSet.builtInDefault()));
+
+        // 4) 加密 PDF：应明确拒绝而非报告无风险
+        Path encrypted = dir.resolve("encrypted.pdf");
+        try (PDDocument doc = new PDDocument()) {
+            doc.addPage(new PDPage());
+            StandardProtectionPolicy policy = new StandardProtectionPolicy("owner-pwd", "user-pwd", new AccessPermission());
+            policy.setEncryptionKeyLength(128);
+            doc.protect(policy);
+            doc.save(encrypted.toFile());
+        }
+        Exception encErr = assertThrows(Exception.class,
+            () -> MetadataEngine.scan(encrypted, RuleSet.builtInDefault()));
+        assertTrue(encErr.getMessage().contains("加密"), encErr.getMessage());
+
+        // 5) 不支持格式：应提示仅支持指定格式
+        Path txt = dir.resolve("note.txt");
+        Files.writeString(txt, "plain text");
+        Exception fmtErr = assertThrows(Exception.class,
+            () -> MetadataEngine.scan(txt, RuleSet.builtInDefault()));
+        assertTrue(fmtErr.getMessage().contains("不支持的文件格式"), fmtErr.getMessage());
+
+        // 6) 预置同名输出：不得覆盖已有副本，原件哈希保持不变
+        Path existing = dir.resolve("毕业论文_clean.docx");
+        Files.writeString(existing, "keep-me");
+        String hashBefore = MetadataEngine.sha256(normal);
+        CleanResult res = MetadataEngine.clean(normalScan, Set.of("author"), dir, RuleSet.builtInDefault());
+        assertEquals("keep-me", Files.readString(existing), "已有副本不得被覆盖");
+        assertNotEquals(existing.getFileName().toString(), res.outputPath().getFileName().toString());
+        assertEquals(hashBefore, MetadataEngine.sha256(normal), "原件哈希必须保持不变");
     }
 }

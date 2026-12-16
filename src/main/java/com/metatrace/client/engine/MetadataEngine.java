@@ -4,6 +4,8 @@ import com.metatrace.client.model.ClientModels.*;
 import static com.metatrace.client.model.ClientModels.*;
 import org.apache.pdfbox.Loader;
 import org.apache.pdfbox.cos.COSName;
+import org.apache.pdfbox.pdmodel.PDDocument;
+import org.apache.pdfbox.pdmodel.encryption.InvalidPasswordException;
 import org.w3c.dom.*;
 
 import javax.xml.parsers.DocumentBuilderFactory;
@@ -225,7 +227,14 @@ public final class MetadataEngine {
     }
 
     private static void processPdf(Path src, Path out, Set<String> removeKeys, Map<String, HitAccumulator> hits) throws Exception {
-        try (var doc = Loader.loadPDF(src.toFile())) {
+        PDDocument doc;
+        try {
+            doc = Loader.loadPDF(src.toFile());
+        } catch (InvalidPasswordException e) {
+            // PDFBox 在打开阶段即拒绝无密码访问，需转为可读的跳过原因
+            throw unsupported("PDF 已加密，首版跳过");
+        }
+        try (doc) {
             if (doc.isEncrypted()) throw unsupported("PDF 已加密，首版跳过");
             if (!doc.getSignatureDictionaries().isEmpty()) throw unsupported("PDF 包含数字签名，首版跳过以防破坏签名");
             if (doc.getNumberOfPages() == 0) throw unsupported("PDF 结构异常（无页面）");

@@ -65,3 +65,29 @@ mvn test
 # Vue 3 + TypeScript 类型检查与构建
 cd web && npm run build
 ```
+
+## 端到端验收脚本
+
+后端启动后，可直接运行两个只读验收脚本，按真实 HTTP 接口逐项输出 PASS / FAIL：
+
+```bash
+# 四账号闭环：登录 → 拉取规则 → 上报摘要 → 幂等/冲突/白名单 → 数据隔离 → 越权 → 统计 → 审计导出 → 会话撤销
+python3 scripts/verify_e2e.py
+
+# 规则生命周期：草稿校验 → 发布 → 生效切换 → 回滚 → 并发发布冲突
+python3 scripts/verify_rules.py
+```
+
+两个脚本均按“上报前基线 + 增量”断言，可在已有历史数据的库上重复执行。
+
+## 正式环境配置
+
+首次启动会写入四个验收账号与示例任务，便于课程演示。正式部署时关闭引导数据，仅保留角色、权限与默认规则版本：
+
+```bash
+java -jar server/target/metatrace-server-1.0.0.jar \
+  --metatrace.bootstrap.enabled=false \
+  --metatrace.bootstrap.admin-password='<强密码>'
+```
+
+生产环境还需通过环境变量覆盖 `METATRACE_JWT_SECRET` 与数据库连接信息，不得使用仓库内默认值。
