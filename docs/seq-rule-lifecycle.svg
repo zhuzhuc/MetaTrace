@@ -1,0 +1,81 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 920 444" width="2760" height="1332" shape-rendering="geometricPrecision" text-rendering="geometricPrecision">
+  <defs>
+    <style>
+      .f { font-family: -apple-system, BlinkMacSystemFont, "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", "Segoe UI", sans-serif; }
+      .title { font-size: 20px; font-weight: 800; fill: #0F172A; }
+      .sub { font-size: 12px; font-weight: 500; fill: #334155; }
+      .cw { font-size: 13px; font-weight: 700; fill: #FFFFFF; }
+      .msg { font-size: 12px; font-weight: 600; fill: #0F172A; }
+      .tag { font-size: 11px; font-weight: 800; }
+    </style>
+    <marker id="aP" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto"><path d="M 1 1.5 L 8.5 5 L 1 8.5 Z" fill="#7C3AED"/></marker>
+    <marker id="aG" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto"><path d="M 1 1.5 L 8.5 5 L 1 8.5 Z" fill="#059669"/></marker>
+    <marker id="aR" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto"><path d="M 1 1.5 L 8.5 5 L 1 8.5 Z" fill="#DC2626"/></marker>
+    <marker id="aB" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto"><path d="M 1 1.5 L 8.5 5 L 1 8.5 Z" fill="#2563EB"/></marker>
+  </defs>
+
+  <rect width="920" height="444" rx="14" fill="#FFFFFF" stroke="#CBD5E1" stroke-width="1.5"/>
+  <text x="24" y="34" class="f title">净迹 MetaTrace · 规则并发发布、乐观锁与不可变回滚时序图</text>
+  <text x="896" y="34" text-anchor="end" class="f sub">并发 409 防覆盖 · 回滚发新版 · 运行中任务冻结版本</text>
+  <line x1="24" y1="48" x2="896" y2="48" stroke="#E2E8F0" stroke-width="1.5"/>
+
+  <!-- Lifelines -->
+  <line x1="112" y1="98" x2="112" y2="424" stroke="#94A3B8" stroke-width="1.6" stroke-dasharray="5 4"/>
+  <line x1="316" y1="98" x2="316" y2="424" stroke="#94A3B8" stroke-width="1.6" stroke-dasharray="5 4"/>
+  <line x1="564" y1="98" x2="564" y2="424" stroke="#94A3B8" stroke-width="1.6" stroke-dasharray="5 4"/>
+  <line x1="800" y1="98" x2="800" y2="424" stroke="#94A3B8" stroke-width="1.6" stroke-dasharray="5 4"/>
+
+  <g transform="translate(34, 58)">
+    <rect width="156" height="38" rx="8" fill="#7C3AED"/>
+    <text x="78" y="24" text-anchor="middle" class="f cw">管理员 A</text>
+  </g>
+  <g transform="translate(238, 58)">
+    <rect width="156" height="38" rx="8" fill="#9333EA"/>
+    <text x="78" y="24" text-anchor="middle" class="f cw">管理员 B</text>
+  </g>
+  <g transform="translate(468, 58)">
+    <rect width="192" height="38" rx="8" fill="#2563EB"/>
+    <text x="96" y="24" text-anchor="middle" class="f cw">规则服务与 MySQL</text>
+  </g>
+  <g transform="translate(716, 58)">
+    <rect width="168" height="38" rx="8" fill="#059669"/>
+    <text x="84" y="24" text-anchor="middle" class="f cw">JavaFX 桌面端</text>
+  </g>
+
+  <path d="M 112 126 L 562 126" stroke="#7C3AED" stroke-width="1.8" fill="none" marker-end="url(#aP)"/>
+  <text x="336" y="120" text-anchor="middle" class="f msg">1. A 编辑草稿 id1（基准 v1）</text>
+
+  <path d="M 316 154 L 562 154" stroke="#7C3AED" stroke-width="1.8" fill="none" marker-end="url(#aP)"/>
+  <text x="440" y="148" text-anchor="middle" class="f msg">2. B 编辑草稿 id2（基准 v1）</text>
+
+  <rect x="688" y="114" width="212" height="46" rx="7" fill="#ECFDF5" stroke="#34D399" stroke-width="1.4"/>
+  <text x="794" y="134" text-anchor="middle" class="f msg" fill="#065F46">扫描中任务冻结规则 v1</text>
+  <text x="794" y="152" text-anchor="middle" class="f sub">不受后续发布与回滚影响</text>
+
+  <!-- Step 3: Publish OK -->
+  <rect x="24" y="172" width="644" height="76" rx="8" fill="#ECFDF5" stroke="#34D399" stroke-width="1.3"/>
+  <text x="36" y="190" class="f tag" fill="#047857">[先提交者通过五项校验与乐观锁]</text>
+  <path d="M 112 210 L 562 210" stroke="#059669" stroke-width="2" fill="none" marker-end="url(#aG)"/>
+  <text x="336" y="204" text-anchor="middle" class="f msg">3. POST /rules/drafts/{id1}/publish（附必填理由）</text>
+  <path d="M 562 234 L 114 234" stroke="#059669" stroke-width="1.8" stroke-dasharray="4 3" fill="none" marker-end="url(#aG)"/>
+  <text x="336" y="229" text-anchor="middle" class="f msg" fill="#065F46">200 发布不可变 v2 为唯一生效版 + 同事务写审计</text>
+
+  <!-- Step 4: Publish 409 -->
+  <rect x="24" y="258" width="644" height="62" rx="8" fill="#FEF2F2" stroke="#F87171" stroke-width="1.3"/>
+  <text x="36" y="276" class="f tag" fill="#B91C1C">[后提交者基准版本过期拦截 (R02)]</text>
+  <path d="M 316 294 L 562 294" stroke="#DC2626" stroke-width="2" fill="none" marker-end="url(#aR)"/>
+  <text x="440" y="288" text-anchor="middle" class="f msg">4. POST /rules/drafts/{id2}/publish</text>
+  <path d="M 562 310 L 318 310" stroke="#DC2626" stroke-width="1.8" stroke-dasharray="4 3" fill="none" marker-end="url(#aR)"/>
+  <text x="440" y="305" text-anchor="middle" class="f msg" fill="#B91C1C">409 Conflict：基准 v1 已过期</text>
+
+  <!-- Step 5: Rollback -> v3 -->
+  <rect x="24" y="330" width="872" height="88" rx="8" fill="#EFF6FF" stroke="#60A5FA" stroke-width="1.3"/>
+  <text x="36" y="348" class="f tag" fill="#1D4ED8">[回滚复制历史发新版 · 历史永不改写 (R01)]</text>
+  <path d="M 112 368 L 562 368" stroke="#2563EB" stroke-width="2" fill="none" marker-end="url(#aB)"/>
+  <text x="336" y="362" text-anchor="middle" class="f msg">5. POST /rules/versions/1/rollback（附理由）</text>
+  <path d="M 562 392 L 114 392" stroke="#2563EB" stroke-width="1.8" stroke-dasharray="4 3" fill="none" marker-end="url(#aB)"/>
+  <text x="336" y="387" text-anchor="middle" class="f msg" fill="#1E3A8A">200 复制 v1 发新版 v3 (source=1)，历史 v1/v2 不改</text>
+
+  <path d="M 800 404 L 566 404" stroke="#059669" stroke-width="2" fill="none" marker-end="url(#aG)"/>
+  <text x="684" y="398" text-anchor="middle" class="f msg" fill="#065F46">6. 新任务拉取 v3</text>
+</svg>

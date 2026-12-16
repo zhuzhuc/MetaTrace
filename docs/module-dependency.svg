@@ -1,0 +1,192 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 920 468" width="2760" height="1404" shape-rendering="geometricPrecision" text-rendering="geometricPrecision">
+  <defs>
+    <style>
+      .f { font-family: -apple-system, BlinkMacSystemFont, "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", "Segoe UI", sans-serif; }
+      .title { font-size: 20px; font-weight: 800; fill: #0F172A; }
+      .sub { font-size: 12.5px; font-weight: 500; fill: #334155; }
+      .zone { font-size: 13px; font-weight: 800; }
+      .cw { font-size: 13px; font-weight: 700; fill: #FFFFFF; }
+      .ct { font-size: 12.5px; font-weight: 700; fill: #0F172A; }
+      .cs { font-size: 11.4px; font-weight: 500; fill: #1E293B; }
+      .lbl { font-size: 11px; font-weight: 700; fill: #1E293B; }
+    </style>
+    <marker id="aG" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto"><path d="M 1 1.5 L 8.5 5 L 1 8.5 Z" fill="#059669"/></marker>
+    <marker id="aP" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto"><path d="M 1 1.5 L 8.5 5 L 1 8.5 Z" fill="#7C3AED"/></marker>
+    <marker id="aB" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto"><path d="M 1 1.5 L 8.5 5 L 1 8.5 Z" fill="#2563EB"/></marker>
+    <marker id="aA" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto"><path d="M 1 1.5 L 8.5 5 L 1 8.5 Z" fill="#D97706"/></marker>
+  </defs>
+
+  <rect width="920" height="468" rx="14" fill="#FFFFFF" stroke="#CBD5E1" stroke-width="1.5"/>
+  <text x="24" y="34" class="f title">净迹 MetaTrace · 模块依赖与双闭环独立验收图</text>
+  <text x="896" y="34" text-anchor="end" class="f sub">本地闭环可离线验收 · 网络闭环统一经 ApiClient 接入</text>
+  <line x1="24" y1="48" x2="896" y2="48" stroke="#E2E8F0" stroke-width="1.5"/>
+
+  <!-- Left: Loop 1 Local Client -->
+  <rect x="20" y="62" width="276" height="224" rx="10" fill="#ECFDF5" stroke="#34D399" stroke-width="1.6"/>
+  <text x="32" y="82" class="f zone" fill="#047857">闭环一：桌面端（可离线独立验收）</text>
+
+  <g transform="translate(32, 94)">
+    <rect x="2" y="3" width="110" height="178" rx="8" fill="#0F172A" fill-opacity="0.06"/>
+    <rect width="110" height="178" rx="8" fill="#FFFFFF" stroke="#10B981" stroke-width="1.5"/>
+    <rect width="110" height="28" rx="8" fill="#059669"/><rect y="18" width="110" height="10" fill="#059669"/>
+    <text x="55" y="19" text-anchor="middle" class="f cw">MetaTraceApp</text>
+    <text x="55" y="54" text-anchor="middle" class="f cs">文件导入过滤</text>
+    <text x="55" y="78" text-anchor="middle" class="f cs">遮罩/明文切</text>
+    <text x="55" y="102" text-anchor="middle" class="f cs">清理前后对比</text>
+    <text x="55" y="126" text-anchor="middle" class="f cs">进度与取消</text>
+    <text x="55" y="150" text-anchor="middle" class="f cs">独立离线入口</text>
+  </g>
+  <g transform="translate(164, 94)">
+    <rect width="120" height="50" rx="7" fill="#FFFFFF" stroke="#34D399" stroke-width="1.4"/>
+    <text x="60" y="21" text-anchor="middle" class="f ct">ApiClient</text>
+    <text x="60" y="40" text-anchor="middle" class="f cs">认证/续期/上报</text>
+  </g>
+  <g transform="translate(164, 158)">
+    <rect width="120" height="50" rx="7" fill="#FFFFFF" stroke="#34D399" stroke-width="1.4"/>
+    <text x="60" y="21" text-anchor="middle" class="f ct">MetadataEngine</text>
+    <text x="60" y="40" text-anchor="middle" class="f cs">扫描/清理/复检</text>
+  </g>
+  <g transform="translate(164, 222)">
+    <rect width="120" height="50" rx="7" fill="#FFFFFF" stroke="#34D399" stroke-width="1.4"/>
+    <text x="60" y="21" text-anchor="middle" class="f ct">LocalStore</text>
+    <text x="60" y="40" text-anchor="middle" class="f cs">凭据与隔离队列</text>
+  </g>
+
+  <!-- Bottom Left: Web Client -->
+  <rect x="20" y="298" width="276" height="150" rx="10" fill="#F0FDFA" stroke="#2DD4BF" stroke-width="1.6"/>
+  <text x="32" y="318" class="f zone" fill="#0F766E">Vue 3 Web 端（web/src/）</text>
+  <g transform="translate(32, 330)">
+    <rect width="110" height="106" rx="8" fill="#FFFFFF" stroke="#14B8A6" stroke-width="1.5"/>
+    <rect width="110" height="26" rx="8" fill="#0D9488"/><rect y="18" width="110" height="8" fill="#0D9488"/>
+    <text x="55" y="18" text-anchor="middle" class="f cw">8 大管理视图</text>
+    <text x="55" y="50" text-anchor="middle" class="f cs">动态角色路由</text>
+    <text x="55" y="72" text-anchor="middle" class="f cs">看板/规则/用户</text>
+    <text x="55" y="94" text-anchor="middle" class="f cs">审计与导出</text>
+  </g>
+  <g transform="translate(164, 330)">
+    <rect width="120" height="46" rx="7" fill="#FFFFFF" stroke="#2DD4BF" stroke-width="1.4"/>
+    <text x="60" y="20" text-anchor="middle" class="f ct">api/client.ts</text>
+    <text x="60" y="38" text-anchor="middle" class="f cs">统一鉴权与续期</text>
+  </g>
+  <g transform="translate(164, 388)">
+    <rect width="120" height="46" rx="7" fill="#FFFFFF" stroke="#2DD4BF" stroke-width="1.4"/>
+    <text x="60" y="20" text-anchor="middle" class="f ct">Workspace.vue</text>
+    <text x="60" y="38" text-anchor="middle" class="f cs">仅拉规则不上报</text>
+  </g>
+
+  <!-- Right: Loop 2 Server -->
+  <rect x="336" y="62" width="564" height="386" rx="10" fill="#F8FAFC" stroke="#94A3B8" stroke-width="1.5"/>
+  <text x="350" y="82" class="f zone" fill="#1E3A8A">闭环二：服务端平台域（server/ · 安全守卫 → Controller → Service → Audit）</text>
+
+  <!-- Security Gate -->
+  <g transform="translate(350, 96)">
+    <rect x="2" y="3" width="118" height="338" rx="9" fill="#0F172A" fill-opacity="0.06"/>
+    <rect width="118" height="338" rx="9" fill="#F5F3FF" stroke="#8B5CF6" stroke-width="1.6"/>
+    <rect width="118" height="32" rx="9" fill="#7C3AED"/><rect y="22" width="118" height="10" fill="#7C3AED"/>
+    <text x="59" y="21" text-anchor="middle" class="f cw">安全鉴权层</text>
+    <rect x="9" y="46" width="100" height="56" rx="6" fill="#FFFFFF" stroke="#C4B5FD" stroke-width="1.3"/>
+    <text x="59" y="69" text-anchor="middle" class="f ct">JwtAuthFilter</text>
+    <text x="59" y="89" text-anchor="middle" class="f cs">回查会话状态</text>
+    <rect x="9" y="116" width="100" height="56" rx="6" fill="#FFFFFF" stroke="#C4B5FD" stroke-width="1.3"/>
+    <text x="59" y="139" text-anchor="middle" class="f ct">AuthGuard</text>
+    <text x="59" y="159" text-anchor="middle" class="f cs">RBAC与范围</text>
+    <rect x="9" y="186" width="100" height="56" rx="6" fill="#FFFFFF" stroke="#C4B5FD" stroke-width="1.3"/>
+    <text x="59" y="209" text-anchor="middle" class="f ct">改密门禁</text>
+    <text x="59" y="229" text-anchor="middle" class="f cs">首次改密拦截</text>
+    <rect x="9" y="256" width="100" height="56" rx="6" fill="#FFFFFF" stroke="#C4B5FD" stroke-width="1.3"/>
+    <text x="59" y="279" text-anchor="middle" class="f ct">越权写审计</text>
+    <text x="59" y="299" text-anchor="middle" class="f cs">独立事务落库</text>
+  </g>
+
+  <!-- Controller Column -->
+  <g transform="translate(494, 96)">
+    <rect x="2" y="3" width="118" height="338" rx="9" fill="#0F172A" fill-opacity="0.06"/>
+    <rect width="118" height="338" rx="9" fill="#EFF6FF" stroke="#3B82F6" stroke-width="1.6"/>
+    <rect width="118" height="32" rx="9" fill="#2563EB"/><rect y="22" width="118" height="10" fill="#2563EB"/>
+    <text x="59" y="21" text-anchor="middle" class="f cw">Controller 层</text>
+    <rect x="9" y="44" width="100" height="46" rx="6" fill="#FFFFFF" stroke="#93C5FD" stroke-width="1.3"/>
+    <text x="59" y="72" text-anchor="middle" class="f ct">AuthCtrl</text>
+    <rect x="9" y="100" width="100" height="46" rx="6" fill="#FFFFFF" stroke="#93C5FD" stroke-width="1.3"/>
+    <text x="59" y="128" text-anchor="middle" class="f ct">User/RoleCtrl</text>
+    <rect x="9" y="156" width="100" height="46" rx="6" fill="#FFFFFF" stroke="#93C5FD" stroke-width="1.3"/>
+    <text x="59" y="184" text-anchor="middle" class="f ct">RuleCtrl</text>
+    <rect x="9" y="212" width="100" height="46" rx="6" fill="#FFFFFF" stroke="#93C5FD" stroke-width="1.3"/>
+    <text x="59" y="240" text-anchor="middle" class="f ct">TaskCtrl</text>
+    <rect x="9" y="268" width="100" height="46" rx="6" fill="#FFFFFF" stroke="#93C5FD" stroke-width="1.3"/>
+    <text x="59" y="296" text-anchor="middle" class="f ct">AuditCtrl</text>
+  </g>
+
+  <!-- Service Column -->
+  <g transform="translate(640, 140)">
+    <rect width="128" height="46" rx="7" fill="#FFFFFF" stroke="#60A5FA" stroke-width="1.4"/>
+    <text x="64" y="28" text-anchor="middle" class="f ct">AuthService</text>
+  </g>
+  <g transform="translate(640, 196)">
+    <rect width="128" height="46" rx="7" fill="#FFFFFF" stroke="#60A5FA" stroke-width="1.4"/>
+    <text x="64" y="28" text-anchor="middle" class="f ct">UserService</text>
+  </g>
+  <g transform="translate(640, 252)">
+    <rect width="128" height="46" rx="7" fill="#FFFFFF" stroke="#A78BFA" stroke-width="1.4"/>
+    <text x="64" y="28" text-anchor="middle" class="f ct">RuleService</text>
+  </g>
+  <g transform="translate(640, 308)">
+    <rect width="128" height="46" rx="7" fill="#FFFFFF" stroke="#34D399" stroke-width="1.4"/>
+    <text x="64" y="28" text-anchor="middle" class="f ct">TaskService</text>
+  </g>
+  <g transform="translate(640, 364)">
+    <rect width="128" height="46" rx="7" fill="#FFFBEB" stroke="#F59E0B" stroke-width="1.4"/>
+    <text x="64" y="28" text-anchor="middle" class="f ct" fill="#92400E">审计查询/导出</text>
+  </g>
+
+  <!-- Vertical Audit Rail -->
+  <g transform="translate(796, 96)">
+    <rect x="2" y="3" width="90" height="338" rx="9" fill="#0F172A" fill-opacity="0.06"/>
+    <rect width="90" height="338" rx="9" fill="#FFFBEB" stroke="#F59E0B" stroke-width="1.6"/>
+    <rect width="90" height="32" rx="9" fill="#D97706"/><rect y="22" width="90" height="10" fill="#D97706"/>
+    <text x="45" y="21" text-anchor="middle" class="f cw">AuditService</text>
+    <text x="45" y="72" text-anchor="middle" class="f ct">登录日志</text>
+    <text x="45" y="96" text-anchor="middle" class="f ct">操作日志</text>
+    <line x1="12" y1="118" x2="78" y2="118" stroke="#FCD34D" stroke-width="1.4"/>
+    <text x="45" y="148" text-anchor="middle" class="f cs">业务变更</text>
+    <text x="45" y="168" text-anchor="middle" class="f cs">同事务写</text>
+    <line x1="12" y1="190" x2="78" y2="190" stroke="#FCD34D" stroke-width="1.4"/>
+    <text x="45" y="220" text-anchor="middle" class="f cs">越权拒绝</text>
+    <text x="45" y="240" text-anchor="middle" class="f cs">独立事务</text>
+    <line x1="12" y1="262" x2="78" y2="262" stroke="#FCD34D" stroke-width="1.4"/>
+    <text x="45" y="292" text-anchor="middle" class="f cs">防注入导出</text>
+    <text x="45" y="312" text-anchor="middle" class="f cs">导出自留痕</text>
+  </g>
+
+  <!-- Connectors -->
+  <path d="M 142 119 L 162 119" stroke="#059669" stroke-width="1.8" fill="none" marker-end="url(#aG)"/>
+  <path d="M 142 183 L 162 183" stroke="#059669" stroke-width="1.8" fill="none" marker-end="url(#aG)"/>
+  <path d="M 142 247 L 162 247" stroke="#059669" stroke-width="1.8" fill="none" marker-end="url(#aG)"/>
+  <path d="M 224 208 L 224 220" stroke="#059669" stroke-width="1.8" fill="none" marker-end="url(#aG)"/>
+  <path d="M 142 353 L 162 353" stroke="#0D9488" stroke-width="1.8" fill="none" marker-end="url(#aG)"/>
+  <path d="M 142 411 L 162 411" stroke="#0D9488" stroke-width="1.8" fill="none" marker-end="url(#aG)"/>
+
+  <path d="M 284 119 L 348 119" stroke="#7C3AED" stroke-width="2" fill="none" marker-end="url(#aP)"/>
+  <path d="M 284 247 L 348 247" stroke="#7C3AED" stroke-width="2" fill="none" marker-end="url(#aP)"/>
+  <path d="M 284 353 L 348 353" stroke="#7C3AED" stroke-width="2" fill="none" marker-end="url(#aP)"/>
+  <path d="M 284 411 L 348 411" stroke="#7C3AED" stroke-width="1.6" stroke-dasharray="4 3" fill="none" marker-end="url(#aP)"/>
+
+  <path d="M 468 265 L 492 265" stroke="#2563EB" stroke-width="2.2" fill="none" marker-end="url(#aB)"/>
+
+  <path d="M 612 163 L 638 163" stroke="#2563EB" stroke-width="1.8" fill="none" marker-end="url(#aB)"/>
+  <path d="M 612 219 L 638 219" stroke="#2563EB" stroke-width="1.8" fill="none" marker-end="url(#aB)"/>
+  <path d="M 612 275 L 638 275" stroke="#2563EB" stroke-width="1.8" fill="none" marker-end="url(#aB)"/>
+  <path d="M 612 331 L 638 331" stroke="#2563EB" stroke-width="1.8" fill="none" marker-end="url(#aB)"/>
+  <path d="M 612 387 L 638 387" stroke="#D97706" stroke-width="1.8" fill="none" marker-end="url(#aA)"/>
+
+  <path d="M 768 163 L 794 163" stroke="#D97706" stroke-width="1.8" fill="none" marker-end="url(#aA)"/>
+  <path d="M 768 219 L 794 219" stroke="#D97706" stroke-width="1.8" fill="none" marker-end="url(#aA)"/>
+  <path d="M 768 275 L 794 275" stroke="#D97706" stroke-width="1.8" fill="none" marker-end="url(#aA)"/>
+  <path d="M 768 331 L 794 331" stroke="#D97706" stroke-width="1.8" fill="none" marker-end="url(#aA)"/>
+  <path d="M 768 387 L 794 387" stroke="#D97706" stroke-width="1.8" fill="none" marker-end="url(#aA)"/>
+
+  <!-- Independent TX line from Security Gate to Audit -->
+  <path d="M 409 96 L 409 110" stroke="none"/>
+  <path d="M 468 118 L 794 118" stroke="#D97706" stroke-width="1.6" stroke-dasharray="4 3" fill="none" marker-end="url(#aA)"/>
+  <rect x="630" y="106" width="144" height="22" rx="11" fill="#FFFBEB" stroke="#F59E0B" stroke-width="1.3"/>
+  <text x="702" y="121" text-anchor="middle" class="f lbl" fill="#B45309">越权独立事务写审计</text>
+</svg>

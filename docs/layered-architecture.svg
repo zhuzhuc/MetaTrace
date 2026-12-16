@@ -1,0 +1,160 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 920 568" width="2760" height="1704" shape-rendering="geometricPrecision" text-rendering="geometricPrecision">
+  <defs>
+    <style>
+      .f { font-family: -apple-system, BlinkMacSystemFont, "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", "Segoe UI", sans-serif; }
+      .title { font-size: 20px; font-weight: 800; fill: #0F172A; }
+      .sub { font-size: 12.5px; font-weight: 500; fill: #334155; }
+      .lzh { font-size: 14px; font-weight: 800; fill: #FFFFFF; }
+      .len { font-size: 11px; font-weight: 600; fill: #E2E8F0; }
+      .ct { font-size: 13px; font-weight: 700; fill: #0F172A; }
+      .cs { font-size: 11.5px; font-weight: 500; fill: #1E293B; }
+      .warn { font-size: 12px; font-weight: 800; fill: #B91C1C; }
+    </style>
+    <marker id="aS" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto"><path d="M 1 1.5 L 8.5 5 L 1 8.5 Z" fill="#475569"/></marker>
+  </defs>
+
+  <rect width="920" height="568" rx="14" fill="#FFFFFF" stroke="#CBD5E1" stroke-width="1.5"/>
+  <text x="24" y="34" class="f title">净迹 MetaTrace · 五层系统架构与严格单向依赖图</text>
+  <text x="896" y="34" text-anchor="end" class="f sub">依赖只允许向下 · 层间只靠契约相连 · 禁止跨层与反向引用</text>
+  <line x1="24" y1="48" x2="896" y2="48" stroke="#E2E8F0" stroke-width="1.5"/>
+
+  <!-- Layer 1: Presentation -->
+  <g transform="translate(24, 62)">
+    <rect width="772" height="78" rx="10" fill="#EFF6FF" stroke="#93C5FD" stroke-width="1.5"/>
+    <rect width="122" height="78" rx="10" fill="#2563EB"/><rect x="112" width="10" height="78" fill="#2563EB"/>
+    <text x="61" y="36" text-anchor="middle" class="f lzh">表现层</text>
+    <text x="61" y="55" text-anchor="middle" class="f len">Presentation</text>
+    <rect x="136" y="11" width="148" height="56" rx="8" fill="#FFFFFF" stroke="#60A5FA" stroke-width="1.4"/>
+    <text x="210" y="34" text-anchor="middle" class="f ct">JavaFX 21 桌面</text>
+    <text x="210" y="54" text-anchor="middle" class="f cs">导入/遮罩/对比</text>
+    <rect x="294" y="11" width="148" height="56" rx="8" fill="#FFFFFF" stroke="#60A5FA" stroke-width="1.4"/>
+    <text x="368" y="34" text-anchor="middle" class="f ct">本地清理引擎</text>
+    <text x="368" y="54" text-anchor="middle" class="f cs">OOXML/PDF/EXIF</text>
+    <rect x="452" y="11" width="148" height="56" rx="8" fill="#FFFFFF" stroke="#60A5FA" stroke-width="1.4"/>
+    <text x="526" y="34" text-anchor="middle" class="f ct">Vue 3 管理端</text>
+    <text x="526" y="54" text-anchor="middle" class="f cs">看板/规则/用户/审计</text>
+    <rect x="610" y="11" width="150" height="56" rx="8" fill="#FFFFFF" stroke="#60A5FA" stroke-width="1.4"/>
+    <text x="685" y="34" text-anchor="middle" class="f ct">Web 文件工作台</text>
+    <text x="685" y="54" text-anchor="middle" class="f cs">本地 ≤20MB 不上报</text>
+  </g>
+  <path d="M 410 140 L 410 156" stroke="#475569" stroke-width="2.2" marker-end="url(#aS)"/>
+
+  <!-- Layer 2: Security -->
+  <g transform="translate(24, 158)">
+    <rect width="772" height="78" rx="10" fill="#F5F3FF" stroke="#C4B5FD" stroke-width="1.5"/>
+    <rect width="122" height="78" rx="10" fill="#7C3AED"/><rect x="112" width="10" height="78" fill="#7C3AED"/>
+    <text x="61" y="36" text-anchor="middle" class="f lzh">安全鉴权层</text>
+    <text x="61" y="55" text-anchor="middle" class="f len">Spring Security</text>
+    <rect x="136" y="11" width="148" height="56" rx="8" fill="#FFFFFF" stroke="#A78BFA" stroke-width="1.4"/>
+    <text x="210" y="34" text-anchor="middle" class="f ct">JWT 实时回查</text>
+    <text x="210" y="54" text-anchor="middle" class="f cs">验签与会话活性</text>
+    <rect x="294" y="11" width="148" height="56" rx="8" fill="#FFFFFF" stroke="#A78BFA" stroke-width="1.4"/>
+    <text x="368" y="34" text-anchor="middle" class="f ct">CSRF 与来源校验</text>
+    <text x="368" y="54" text-anchor="middle" class="f cs">HttpOnly Cookie</text>
+    <rect x="452" y="11" width="148" height="56" rx="8" fill="#FFFFFF" stroke="#A78BFA" stroke-width="1.4"/>
+    <text x="526" y="34" text-anchor="middle" class="f ct">强制改密门禁</text>
+    <text x="526" y="54" text-anchor="middle" class="f cs">未改密拦截业务</text>
+    <rect x="610" y="11" width="150" height="56" rx="8" fill="#FFFFFF" stroke="#A78BFA" stroke-width="1.4"/>
+    <text x="685" y="34" text-anchor="middle" class="f ct">三权分立 RBAC</text>
+    <text x="685" y="54" text-anchor="middle" class="f cs">默认拒绝+独立审计</text>
+  </g>
+  <path d="M 410 236 L 410 252" stroke="#475569" stroke-width="2.2" marker-end="url(#aS)"/>
+
+  <!-- Layer 3: Controller -->
+  <g transform="translate(24, 254)">
+    <rect width="772" height="78" rx="10" fill="#ECFDF5" stroke="#6EE7B7" stroke-width="1.5"/>
+    <rect width="122" height="78" rx="10" fill="#059669"/><rect x="112" width="10" height="78" fill="#059669"/>
+    <text x="61" y="36" text-anchor="middle" class="f lzh">控制层</text>
+    <text x="61" y="55" text-anchor="middle" class="f len">Controller</text>
+    <rect x="136" y="11" width="116" height="56" rx="8" fill="#FFFFFF" stroke="#34D399" stroke-width="1.4"/>
+    <text x="194" y="34" text-anchor="middle" class="f ct">认证控制</text>
+    <text x="194" y="54" text-anchor="middle" class="f cs">/auth (5)</text>
+    <rect x="262" y="11" width="116" height="56" rx="8" fill="#FFFFFF" stroke="#34D399" stroke-width="1.4"/>
+    <text x="320" y="34" text-anchor="middle" class="f ct">用户角色</text>
+    <text x="320" y="54" text-anchor="middle" class="f cs">/users /roles</text>
+    <rect x="388" y="11" width="116" height="56" rx="8" fill="#FFFFFF" stroke="#34D399" stroke-width="1.4"/>
+    <text x="446" y="34" text-anchor="middle" class="f ct">规则控制</text>
+    <text x="446" y="54" text-anchor="middle" class="f cs">/rules (8)</text>
+    <rect x="514" y="11" width="116" height="56" rx="8" fill="#FFFFFF" stroke="#34D399" stroke-width="1.4"/>
+    <text x="572" y="34" text-anchor="middle" class="f ct">任务统计</text>
+    <text x="572" y="54" text-anchor="middle" class="f cs">/tasks /stats</text>
+    <rect x="640" y="11" width="120" height="56" rx="8" fill="#FFFFFF" stroke="#34D399" stroke-width="1.4"/>
+    <text x="700" y="34" text-anchor="middle" class="f ct">审计与异常</text>
+    <text x="700" y="54" text-anchor="middle" class="f cs">白名单 / 映射</text>
+  </g>
+  <path d="M 410 332 L 410 348" stroke="#475569" stroke-width="2.2" marker-end="url(#aS)"/>
+
+  <!-- Layer 4: Service -->
+  <g transform="translate(24, 350)">
+    <rect width="772" height="78" rx="10" fill="#FFFBEB" stroke="#FCD34D" stroke-width="1.5"/>
+    <rect width="122" height="78" rx="10" fill="#D97706"/><rect x="112" width="10" height="78" fill="#D97706"/>
+    <text x="61" y="36" text-anchor="middle" class="f lzh">业务服务层</text>
+    <text x="61" y="55" text-anchor="middle" class="f len">Service</text>
+    <rect x="136" y="11" width="116" height="56" rx="8" fill="#FFFFFF" stroke="#F59E0B" stroke-width="1.4"/>
+    <text x="194" y="34" text-anchor="middle" class="f ct">认证会话</text>
+    <text x="194" y="54" text-anchor="middle" class="f cs">锁定/轮换</text>
+    <rect x="262" y="11" width="116" height="56" rx="8" fill="#FFFFFF" stroke="#F59E0B" stroke-width="1.4"/>
+    <text x="320" y="34" text-anchor="middle" class="f ct">用户角色</text>
+    <text x="320" y="54" text-anchor="middle" class="f cs">防自毁事务</text>
+    <rect x="388" y="11" width="116" height="56" rx="8" fill="#FFFFFF" stroke="#F59E0B" stroke-width="1.4"/>
+    <text x="446" y="34" text-anchor="middle" class="f ct">规则版本</text>
+    <text x="446" y="54" text-anchor="middle" class="f cs">乐观锁/回滚</text>
+    <rect x="514" y="11" width="116" height="56" rx="8" fill="#FFFFFF" stroke="#F59E0B" stroke-width="1.4"/>
+    <text x="572" y="34" text-anchor="middle" class="f ct">任务统计</text>
+    <text x="572" y="54" text-anchor="middle" class="f cs">幂等/4.2口径</text>
+    <rect x="640" y="11" width="120" height="56" rx="8" fill="#FFFFFF" stroke="#F59E0B" stroke-width="1.4"/>
+    <text x="700" y="34" text-anchor="middle" class="f ct">审计导出</text>
+    <text x="700" y="54" text-anchor="middle" class="f cs">追溯/防注入</text>
+  </g>
+  <path d="M 410 428 L 410 444" stroke="#475569" stroke-width="2.2" marker-end="url(#aS)"/>
+
+  <!-- Layer 5: Persistence -->
+  <g transform="translate(24, 446)">
+    <rect width="772" height="68" rx="10" fill="#F1F5F9" stroke="#94A3B8" stroke-width="1.5"/>
+    <rect width="122" height="68" rx="10" fill="#334155"/><rect x="112" width="10" height="68" fill="#334155"/>
+    <text x="61" y="31" text-anchor="middle" class="f lzh">数据持久层</text>
+    <text x="61" y="50" text-anchor="middle" class="f len">Repository</text>
+    <rect x="136" y="10" width="116" height="48" rx="7" fill="#FFFFFF" stroke="#64748B" stroke-width="1.3"/>
+    <text x="194" y="31" text-anchor="middle" class="f ct">身份会话(5)</text>
+    <text x="194" y="48" text-anchor="middle" class="f cs">MySQL 8</text>
+    <rect x="262" y="10" width="116" height="48" rx="7" fill="#FFFFFF" stroke="#64748B" stroke-width="1.3"/>
+    <text x="320" y="31" text-anchor="middle" class="f ct">规则版本(3)</text>
+    <text x="320" y="48" text-anchor="middle" class="f cs">只增不可改</text>
+    <rect x="388" y="10" width="116" height="48" rx="7" fill="#FFFFFF" stroke="#64748B" stroke-width="1.3"/>
+    <text x="446" y="31" text-anchor="middle" class="f ct">任务统计(3)</text>
+    <text x="446" y="48" text-anchor="middle" class="f cs">脱敏只增</text>
+    <rect x="514" y="10" width="116" height="48" rx="7" fill="#FFFFFF" stroke="#64748B" stroke-width="1.3"/>
+    <text x="572" y="31" text-anchor="middle" class="f ct">安全审计(1)</text>
+    <text x="572" y="48" text-anchor="middle" class="f cs">只增不删</text>
+    <rect x="640" y="10" width="120" height="48" rx="7" fill="#F8FAFC" stroke="#475569" stroke-width="1.3" stroke-dasharray="4 3"/>
+    <text x="700" y="31" text-anchor="middle" class="f ct">本机隔离存</text>
+    <text x="700" y="48" text-anchor="middle" class="f cs">凭据/离线队列</text>
+  </g>
+
+  <!-- Right Cross-cutting Rail -->
+  <g transform="translate(810, 62)">
+    <rect width="86" height="452" rx="10" fill="#F8FAFC" stroke="#94A3B8" stroke-width="1.5"/>
+    <rect width="86" height="36" rx="10" fill="#1E293B"/><rect y="26" width="86" height="10" fill="#1E293B"/>
+    <text x="43" y="23" text-anchor="middle" class="f lzh" style="font-size:13px;">横切底线</text>
+    <rect x="8" y="48" width="70" height="68" rx="7" fill="#FFFFFF" stroke="#CBD5E1" stroke-width="1.3"/>
+    <text x="43" y="74" text-anchor="middle" class="f ct">隐私红线</text>
+    <text x="43" y="96" text-anchor="middle" class="f cs">不出本机</text>
+    <rect x="8" y="128" width="70" height="68" rx="7" fill="#FFFFFF" stroke="#CBD5E1" stroke-width="1.3"/>
+    <text x="43" y="154" text-anchor="middle" class="f ct">三权分立</text>
+    <text x="43" y="176" text-anchor="middle" class="f cs">默认拒绝</text>
+    <rect x="8" y="208" width="70" height="68" rx="7" fill="#FFFFFF" stroke="#CBD5E1" stroke-width="1.3"/>
+    <text x="43" y="234" text-anchor="middle" class="f ct">原子审计</text>
+    <text x="43" y="256" text-anchor="middle" class="f cs">同事务滚</text>
+    <rect x="8" y="288" width="70" height="68" rx="7" fill="#FFFFFF" stroke="#CBD5E1" stroke-width="1.3"/>
+    <text x="43" y="314" text-anchor="middle" class="f ct">幂等并发</text>
+    <text x="43" y="336" text-anchor="middle" class="f cs">防覆写409</text>
+    <rect x="8" y="368" width="70" height="72" rx="7" fill="#FFFFFF" stroke="#CBD5E1" stroke-width="1.3"/>
+    <text x="43" y="396" text-anchor="middle" class="f ct">双平台</text>
+    <text x="43" y="418" text-anchor="middle" class="f cs">Win/Mac</text>
+  </g>
+
+  <!-- Dependency Rule Banner -->
+  <rect x="24" y="524" width="872" height="32" rx="8" fill="#FEF2F2" stroke="#F87171" stroke-width="1.4"/>
+  <text x="40" y="545" class="f warn">禁止反向与跨层依赖：</text>
+  <text x="172" y="545" class="f cs" fill="#7F1D1D">引擎层禁止 import JavaFX/HTTP · Controller 禁止直连 Repository · 前端禁止直连数据库或绕过安全层</text>
+</svg>

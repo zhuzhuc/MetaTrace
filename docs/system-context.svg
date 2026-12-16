@@ -1,0 +1,158 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 920 486" width="2760" height="1458" shape-rendering="geometricPrecision" text-rendering="geometricPrecision">
+  <defs>
+    <style>
+      .f { font-family: -apple-system, BlinkMacSystemFont, "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", "Segoe UI", sans-serif; }
+      .title { font-size: 20px; font-weight: 800; fill: #0F172A; }
+      .sub { font-size: 12.5px; font-weight: 500; fill: #334155; }
+      .zone { font-size: 13.5px; font-weight: 800; }
+      .cw { font-size: 13.5px; font-weight: 700; fill: #FFFFFF; }
+      .ct { font-size: 13px; font-weight: 700; fill: #0F172A; }
+      .cs { font-size: 12px; font-weight: 500; fill: #1E293B; }
+      .lbl { font-size: 11.5px; font-weight: 700; fill: #1E293B; }
+      .warn { font-size: 12px; font-weight: 800; fill: #B91C1C; }
+    </style>
+    <marker id="aB" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto"><path d="M 1 1.5 L 8.5 5 L 1 8.5 Z" fill="#2563EB"/></marker>
+    <marker id="aP" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto"><path d="M 1 1.5 L 8.5 5 L 1 8.5 Z" fill="#7C3AED"/></marker>
+    <marker id="aA" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto"><path d="M 1 1.5 L 8.5 5 L 1 8.5 Z" fill="#D97706"/></marker>
+    <marker id="aG" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto"><path d="M 1 1.5 L 8.5 5 L 1 8.5 Z" fill="#059669"/></marker>
+  </defs>
+
+  <rect width="920" height="486" rx="14" fill="#FFFFFF" stroke="#CBD5E1" stroke-width="1.5"/>
+  <text x="24" y="34" class="f title">净迹 MetaTrace · 系统上下文与双闭环隐私边界图</text>
+  <text x="896" y="34" text-anchor="end" class="f sub">单向可达 · 算力在本机 · 权限与真相在服务端</text>
+  <line x1="24" y1="48" x2="896" y2="48" stroke="#E2E8F0" stroke-width="1.5"/>
+
+  <!-- Zones -->
+  <rect x="20" y="62" width="184" height="356" rx="10" fill="#F8FAFC" stroke="#CBD5E1" stroke-width="1.5"/>
+  <text x="32" y="84" class="f zone" fill="#1E293B">三类单角色用户</text>
+
+  <rect x="240" y="62" width="320" height="356" rx="10" fill="#ECFDF5" stroke="#6EE7B7" stroke-width="1.6"/>
+  <text x="254" y="84" class="f zone" fill="#047857">本机高敏域（本地闭环 · 原件不出机）</text>
+
+  <rect x="652" y="62" width="248" height="356" rx="10" fill="#EFF6FF" stroke="#93C5FD" stroke-width="1.6"/>
+  <text x="666" y="84" class="f zone" fill="#1E3A8A">服务端平台域（网络闭环）</text>
+
+  <!-- Privacy Redline -->
+  <line x1="606" y1="56" x2="606" y2="422" stroke="#DC2626" stroke-width="2.2" stroke-dasharray="6 4"/>
+  <rect x="546" y="52" width="120" height="22" rx="11" fill="#FEF2F2" stroke="#F87171" stroke-width="1.4"/>
+  <text x="606" y="67" text-anchor="middle" class="f warn">C/S 隐私红线</text>
+
+  <!-- Actors -->
+  <g transform="translate(32, 98)">
+    <rect x="2" y="3" width="160" height="90" rx="8" fill="#0F172A" fill-opacity="0.06"/>
+    <rect width="160" height="90" rx="8" fill="#FFFFFF" stroke="#60A5FA" stroke-width="1.5"/>
+    <rect width="160" height="28" rx="8" fill="#2563EB"/><rect y="18" width="160" height="10" fill="#2563EB"/>
+    <text x="12" y="19" class="f cw">普通用户 USER</text>
+    <text x="12" y="50" class="f cs">• 桌面端检测与清理</text>
+    <text x="12" y="72" class="f cs">• Web 查本人统计</text>
+  </g>
+  <g transform="translate(32, 204)">
+    <rect x="2" y="3" width="160" height="96" rx="8" fill="#0F172A" fill-opacity="0.06"/>
+    <rect width="160" height="96" rx="8" fill="#FFFFFF" stroke="#A78BFA" stroke-width="1.5"/>
+    <rect width="160" height="28" rx="8" fill="#7C3AED"/><rect y="18" width="160" height="10" fill="#7C3AED"/>
+    <text x="12" y="19" class="f cw">管理员 ADMIN</text>
+    <text x="12" y="49" class="f cs">• 规则与用户管理</text>
+    <text x="12" y="68" class="f cs">• 桌面处理+全局统计</text>
+    <text x="12" y="86" class="f lbl" fill="#DC2626">✕ 禁读审计 (403)</text>
+  </g>
+  <g transform="translate(32, 314)">
+    <rect x="2" y="3" width="160" height="90" rx="8" fill="#0F172A" fill-opacity="0.06"/>
+    <rect width="160" height="90" rx="8" fill="#FFFFFF" stroke="#F59E0B" stroke-width="1.5"/>
+    <rect width="160" height="28" rx="8" fill="#D97706"/><rect y="18" width="160" height="10" fill="#D97706"/>
+    <text x="12" y="19" class="f cw">审计员 AUDITOR</text>
+    <text x="12" y="50" class="f cs">• Web 审计与导出</text>
+    <text x="12" y="72" class="f lbl" fill="#DC2626">✕ 禁登桌面端 (403)</text>
+  </g>
+
+  <!-- Desktop Client -->
+  <g transform="translate(254, 98)">
+    <rect x="2" y="3" width="292" height="174" rx="9" fill="#0F172A" fill-opacity="0.06"/>
+    <rect width="292" height="174" rx="9" fill="#FFFFFF" stroke="#10B981" stroke-width="1.6"/>
+    <rect width="292" height="30" rx="9" fill="#059669"/><rect y="20" width="292" height="10" fill="#059669"/>
+    <text x="12" y="20" class="f cw">JavaFX 21 桌面端（胖客户端）</text>
+    <text x="12" y="51" class="f cs">五类格式检测 · 遮罩/明文 · 清理复检</text>
+    <rect x="10" y="64" width="86" height="96" rx="7" fill="#F0FDF4" stroke="#6EE7B7" stroke-width="1.3"/>
+    <text x="53" y="86" text-anchor="middle" class="f lbl" fill="#065F46">本机文件</text>
+    <text x="53" y="108" text-anchor="middle" class="f cs">只读原件</text>
+    <text x="53" y="128" text-anchor="middle" class="f cs">SHA-256</text>
+    <text x="53" y="148" text-anchor="middle" class="f cs">_clean副本</text>
+
+    <rect x="103" y="64" width="86" height="96" rx="7" fill="#F0FDF4" stroke="#6EE7B7" stroke-width="1.3"/>
+    <text x="146" y="86" text-anchor="middle" class="f lbl" fill="#065F46">本地引擎</text>
+    <text x="146" y="108" text-anchor="middle" class="f cs">OOXML</text>
+    <text x="146" y="128" text-anchor="middle" class="f cs">PDFBox</text>
+    <text x="146" y="148" text-anchor="middle" class="f cs">ExifTool</text>
+
+    <rect x="196" y="64" width="86" height="96" rx="7" fill="#F0FDF4" stroke="#6EE7B7" stroke-width="1.3"/>
+    <text x="239" y="86" text-anchor="middle" class="f lbl" fill="#065F46">隔离存储</text>
+    <text x="239" y="108" text-anchor="middle" class="f cs">凭据库</text>
+    <text x="239" y="128" text-anchor="middle" class="f cs">规则缓存</text>
+    <text x="239" y="148" text-anchor="middle" class="f cs">断网队列</text>
+  </g>
+
+  <!-- Web Client -->
+  <g transform="translate(254, 290)">
+    <rect x="2" y="3" width="292" height="114" rx="9" fill="#0F172A" fill-opacity="0.06"/>
+    <rect width="292" height="114" rx="9" fill="#FFFFFF" stroke="#14B8A6" stroke-width="1.6"/>
+    <rect width="292" height="30" rx="9" fill="#0D9488"/><rect y="20" width="292" height="10" fill="#0D9488"/>
+    <text x="12" y="20" class="f cw">Vue 3 + TS 浏览器端</text>
+    <rect x="10" y="42" width="132" height="60" rx="7" fill="#F0FDFA" stroke="#5EEAD4" stroke-width="1.3"/>
+    <text x="76" y="64" text-anchor="middle" class="f lbl" fill="#115E59">Web 管理端</text>
+    <text x="76" y="86" text-anchor="middle" class="f cs">看板/规则/用户/审计</text>
+    <rect x="150" y="42" width="132" height="60" rx="7" fill="#F0FDFA" stroke="#5EEAD4" stroke-width="1.3"/>
+    <text x="216" y="64" text-anchor="middle" class="f lbl" fill="#115E59">Web 文件工作台</text>
+    <text x="216" y="86" text-anchor="middle" class="f cs">本地≤20MB 不上报</text>
+  </g>
+
+  <!-- Spring Boot Server -->
+  <g transform="translate(668, 98)">
+    <rect x="2" y="3" width="218" height="156" rx="9" fill="#0F172A" fill-opacity="0.06"/>
+    <rect width="218" height="156" rx="9" fill="#FFFFFF" stroke="#3B82F6" stroke-width="1.6"/>
+    <rect width="218" height="30" rx="9" fill="#1E3A8A"/><rect y="20" width="218" height="10" fill="#1E3A8A"/>
+    <text x="12" y="20" class="f cw">Spring Boot 3 服务端</text>
+    <text x="14" y="54" class="f ct">• 统一 /api/v1 鉴权入口</text>
+    <text x="14" y="78" class="f cs">• JWT 双令牌 + 三权分立</text>
+    <text x="14" y="102" class="f cs">• 规则不可变版本与乐观锁</text>
+    <text x="14" y="126" class="f cs">• 脱敏摘要幂等与不可变审计</text>
+    <text x="14" y="146" class="f lbl" fill="#1D4ED8">绝不接收原文件或原值</text>
+  </g>
+
+  <!-- MySQL DB -->
+  <g transform="translate(668, 294)">
+    <rect x="2" y="3" width="218" height="110" rx="9" fill="#0F172A" fill-opacity="0.06"/>
+    <rect width="218" height="110" rx="9" fill="#FFFFFF" stroke="#3B82F6" stroke-width="1.6"/>
+    <rect width="218" height="30" rx="9" fill="#2563EB"/><rect y="20" width="218" height="10" fill="#2563EB"/>
+    <text x="12" y="20" class="f cw">MySQL 8 数据库 (UTC)</text>
+    <text x="14" y="54" class="f cs">• 身份会话(5) · 规则版本(3)</text>
+    <text x="14" y="76" class="f cs">• 脱敏任务(3) · 安全审计(1)</text>
+    <text x="14" y="98" class="f lbl" fill="#047857">12 张核心表 · 历史只增不删</text>
+  </g>
+
+  <!-- Connectors -->
+  <path d="M 192 140 L 252 140" stroke="#2563EB" stroke-width="2" fill="none" marker-end="url(#aB)"/>
+  <path d="M 212 140 L 212 332 L 252 332" stroke="#2563EB" stroke-width="1.8" fill="none" marker-end="url(#aB)"/>
+  <path d="M 192 252 L 226 252 L 226 172 L 252 172" stroke="#7C3AED" stroke-width="1.8" fill="none" marker-end="url(#aP)"/>
+  <path d="M 226 252 L 226 356 L 252 356" stroke="#7C3AED" stroke-width="1.8" fill="none" marker-end="url(#aP)"/>
+  <path d="M 192 376 L 252 376" stroke="#D97706" stroke-width="2" fill="none" marker-end="url(#aA)"/>
+
+  <!-- Crossing Privacy Boundary -->
+  <path d="M 546 164 L 666 164" stroke="#059669" stroke-width="2.2" fill="none" marker-end="url(#aG)"/>
+  <rect x="556" y="146" width="98" height="36" rx="7" fill="#FFFFFF" stroke="#6EE7B7" stroke-width="1.4"/>
+  <text x="605" y="162" text-anchor="middle" class="f lbl">HTTPS /api/v1</text>
+  <text x="605" y="177" text-anchor="middle" class="f cs">JWT·脱敏摘要</text>
+
+  <path d="M 546 348 L 638 348 L 638 214 L 666 214" stroke="#0D9488" stroke-width="2.2" fill="none" marker-end="url(#aG)"/>
+  <rect x="556" y="330" width="98" height="36" rx="7" fill="#FFFFFF" stroke="#5EEAD4" stroke-width="1.4"/>
+  <text x="605" y="346" text-anchor="middle" class="f lbl">HTTPS /api/v1</text>
+  <text x="605" y="361" text-anchor="middle" class="f cs">JWT + Cookie</text>
+
+  <!-- Server -> DB -->
+  <path d="M 777 254 L 777 292" stroke="#2563EB" stroke-width="2.2" fill="none" marker-end="url(#aB)"/>
+  <rect x="724" y="262" width="106" height="22" rx="6" fill="#EFF6FF" stroke="#93C5FD" stroke-width="1.2"/>
+  <text x="777" y="277" text-anchor="middle" class="f lbl" fill="#1D4ED8">JDBC 事务读写</text>
+
+  <!-- Bottom Redline -->
+  <rect x="20" y="432" width="880" height="40" rx="8" fill="#FEF2F2" stroke="#F87171" stroke-width="1.4"/>
+  <text x="34" y="457" class="f warn">绝不出本机：</text>
+  <text x="118" y="457" class="f cs" fill="#7F1D1D">原文件 · _clean 副本 · 文件名/路径 · SHA-256 哈希 · 缩略图 · 作者/公司/机器名/设备/GPS 原值 · 本地路径堆栈</text>
+</svg>

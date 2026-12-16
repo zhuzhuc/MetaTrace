@@ -1,0 +1,144 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 920 456" width="2760" height="1368" shape-rendering="geometricPrecision" text-rendering="geometricPrecision">
+  <defs>
+    <style>
+      .f { font-family: -apple-system, BlinkMacSystemFont, "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", "Segoe UI", sans-serif; }
+      .title { font-size: 20px; font-weight: 800; fill: #0F172A; }
+      .sub { font-size: 12.5px; font-weight: 500; fill: #334155; }
+      .zone { font-size: 13.5px; font-weight: 800; }
+      .cw { font-size: 13.5px; font-weight: 700; fill: #FFFFFF; }
+      .ct { font-size: 12.8px; font-weight: 700; fill: #0F172A; }
+      .cs { font-size: 11.8px; font-weight: 500; fill: #1E293B; }
+      .lbl { font-size: 11.5px; font-weight: 700; fill: #1E293B; }
+    </style>
+    <marker id="aB" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto"><path d="M 1 1.5 L 8.5 5 L 1 8.5 Z" fill="#2563EB"/></marker>
+    <marker id="aP" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto"><path d="M 1 1.5 L 8.5 5 L 1 8.5 Z" fill="#7C3AED"/></marker>
+  </defs>
+
+  <rect width="920" height="456" rx="14" fill="#FFFFFF" stroke="#CBD5E1" stroke-width="1.5"/>
+  <text x="24" y="34" class="f title">净迹 MetaTrace · 双形态部署架构（三层 C/S + B/S 并存）</text>
+  <text x="896" y="34" text-anchor="end" class="f sub">一套后端 · 两种前端 · 客户端不直连数据库</text>
+  <line x1="24" y1="48" x2="896" y2="48" stroke="#E2E8F0" stroke-width="1.5"/>
+
+  <!-- Left Zone: Client Devices -->
+  <rect x="20" y="62" width="388" height="330" rx="10" fill="#F0F9FF" stroke="#38BDF8" stroke-width="1.6"/>
+  <text x="34" y="84" class="f zone" fill="#0369A1">用户终端（Windows / macOS 本机环境）</text>
+
+  <!-- Desktop Package -->
+  <g transform="translate(34, 98)">
+    <rect x="2" y="3" width="360" height="172" rx="9" fill="#0F172A" fill-opacity="0.06"/>
+    <rect width="360" height="172" rx="9" fill="#FFFFFF" stroke="#0284C7" stroke-width="1.5"/>
+    <rect width="360" height="30" rx="9" fill="#0284C7"/><rect y="20" width="360" height="10" fill="#0284C7"/>
+    <text x="12" y="20" class="f cw">C/S 桌面端 · jpackage 原生安装包 (JDK 21)</text>
+
+    <rect x="10" y="40" width="108" height="54" rx="7" fill="#F0F9FF" stroke="#7DD3FC" stroke-width="1.3"/>
+    <text x="64" y="62" text-anchor="middle" class="f ct">JavaFX 21</text>
+    <text x="64" y="82" text-anchor="middle" class="f cs">UI 与批量调度</text>
+
+    <rect x="126" y="40" width="108" height="54" rx="7" fill="#F0F9FF" stroke="#7DD3FC" stroke-width="1.3"/>
+    <text x="180" y="62" text-anchor="middle" class="f ct">清理复检引擎</text>
+    <text x="180" y="82" text-anchor="middle" class="f cs">OOXML/PDF</text>
+
+    <rect x="242" y="40" width="108" height="54" rx="7" fill="#F0F9FF" stroke="#7DD3FC" stroke-width="1.3"/>
+    <text x="296" y="62" text-anchor="middle" class="f ct">ApiClient</text>
+    <text x="296" y="82" text-anchor="middle" class="f cs">同步与续期</text>
+
+    <rect x="10" y="104" width="108" height="56" rx="7" fill="#ECFDF5" stroke="#6EE7B7" stroke-width="1.3"/>
+    <text x="64" y="126" text-anchor="middle" class="f lbl" fill="#065F46">ExifTool</text>
+    <text x="64" y="146" text-anchor="middle" class="f cs">JPEG 主引擎</text>
+
+    <rect x="126" y="104" width="108" height="56" rx="7" fill="#ECFDF5" stroke="#6EE7B7" stroke-width="1.3"/>
+    <text x="180" y="126" text-anchor="middle" class="f lbl" fill="#065F46">系统凭据库</text>
+    <text x="180" y="146" text-anchor="middle" class="f cs">降级进程内存</text>
+
+    <rect x="242" y="104" width="108" height="56" rx="7" fill="#ECFDF5" stroke="#6EE7B7" stroke-width="1.3"/>
+    <text x="296" y="126" text-anchor="middle" class="f lbl" fill="#065F46">账号隔离目录</text>
+    <text x="296" y="146" text-anchor="middle" class="f cs">缓存与待传队列</text>
+  </g>
+
+  <!-- Browser -->
+  <g transform="translate(34, 284)">
+    <rect x="2" y="3" width="360" height="94" rx="9" fill="#0F172A" fill-opacity="0.06"/>
+    <rect width="360" height="94" rx="9" fill="#FFFFFF" stroke="#0D9488" stroke-width="1.5"/>
+    <rect width="360" height="28" rx="9" fill="#0D9488"/><rect y="18" width="360" height="10" fill="#0D9488"/>
+    <text x="12" y="19" class="f cw">B/S 浏览器端（零安装 · 跨桌面/移动端）</text>
+    <rect x="10" y="38" width="166" height="46" rx="7" fill="#F0FDFA" stroke="#5EEAD4" stroke-width="1.3"/>
+    <text x="93" y="58" text-anchor="middle" class="f ct">Vue 3 正式管理端</text>
+    <text x="93" y="76" text-anchor="middle" class="f cs">内存 JWT + Cookie</text>
+    <rect x="184" y="38" width="166" height="46" rx="7" fill="#F0FDFA" stroke="#5EEAD4" stroke-width="1.3"/>
+    <text x="267" y="58" text-anchor="middle" class="f ct">Web 文件工作台</text>
+    <text x="267" y="76" text-anchor="middle" class="f cs">浏览器本地 ≤20MB</text>
+  </g>
+
+  <!-- HTTPS Divider -->
+  <line x1="452" y1="56" x2="452" y2="394" stroke="#64748B" stroke-width="1.8" stroke-dasharray="6 4"/>
+  <rect x="406" y="52" width="92" height="22" rx="11" fill="#F1F5F9" stroke="#94A3B8" stroke-width="1.3"/>
+  <text x="452" y="67" text-anchor="middle" class="f lbl">HTTPS 边界</text>
+
+  <!-- Right Zone: Server Deployment -->
+  <rect x="494" y="62" width="406" height="330" rx="10" fill="#F5F3FF" stroke="#A78BFA" stroke-width="1.6"/>
+  <text x="508" y="84" class="f zone" fill="#5B21B6">服务端部署域（生产与正式验收环境）</text>
+
+  <!-- Gateway -->
+  <g transform="translate(508, 114)">
+    <rect x="2" y="3" width="126" height="148" rx="9" fill="#0F172A" fill-opacity="0.06"/>
+    <rect width="126" height="148" rx="9" fill="#FFFFFF" stroke="#8B5CF6" stroke-width="1.5"/>
+    <rect width="126" height="30" rx="9" fill="#7C3AED"/><rect y="20" width="126" height="10" fill="#7C3AED"/>
+    <text x="63" y="20" text-anchor="middle" class="f cw">HTTPS 网关</text>
+    <text x="63" y="56" text-anchor="middle" class="f ct">TLS 443 终结</text>
+    <text x="63" y="82" text-anchor="middle" class="f cs">托管静态页面</text>
+    <text x="63" y="106" text-anchor="middle" class="f cs">转发 /api/v1</text>
+    <text x="63" y="130" text-anchor="middle" class="f cs">隔离正式/演示</text>
+  </g>
+
+  <!-- Spring Boot -->
+  <g transform="translate(662, 98)">
+    <rect x="2" y="3" width="224" height="146" rx="9" fill="#0F172A" fill-opacity="0.06"/>
+    <rect width="224" height="146" rx="9" fill="#FFFFFF" stroke="#4F46E5" stroke-width="1.6"/>
+    <rect width="224" height="30" rx="9" fill="#4338CA"/><rect y="20" width="224" height="10" fill="#4338CA"/>
+    <text x="12" y="20" class="f cw">Spring Boot 3 (Java 21)</text>
+    <text x="14" y="54" class="f ct">• Spring Security + RBAC</text>
+    <text x="14" y="78" class="f cs">• 6 大 Controller + 全局异常</text>
+    <text x="14" y="102" class="f cs">• 5 大 Service + 事务审计</text>
+    <text x="14" y="126" class="f cs">• Repository + JPA 实体</text>
+  </g>
+
+  <!-- MySQL 8 -->
+  <g transform="translate(662, 282)">
+    <rect x="2" y="3" width="224" height="96" rx="9" fill="#0F172A" fill-opacity="0.06"/>
+    <rect width="224" height="96" rx="9" fill="#FFFFFF" stroke="#2563EB" stroke-width="1.6"/>
+    <rect width="224" height="28" rx="9" fill="#2563EB"/><rect y="18" width="224" height="10" fill="#2563EB"/>
+    <text x="12" y="19" class="f cw">MySQL 8 实例（生产强制）</text>
+    <text x="14" y="52" class="f cs">• Flyway 迁移 · 12 核心表</text>
+    <text x="14" y="76" class="f cs">• UTC 存储 · 唯一索引幂等</text>
+  </g>
+
+  <!-- H2 Dev Note -->
+  <g transform="translate(508, 282)">
+    <rect width="126" height="96" rx="9" fill="#F8FAFC" stroke="#64748B" stroke-width="1.4" stroke-dasharray="4 3"/>
+    <text x="63" y="26" text-anchor="middle" class="f ct" fill="#334155">开发测试可选</text>
+    <line x1="14" y1="36" x2="112" y2="36" stroke="#CBD5E1" stroke-width="1.2"/>
+    <text x="63" y="58" text-anchor="middle" class="f cs">内置 H2 模式</text>
+    <text x="63" y="80" text-anchor="middle" class="f lbl" fill="#DC2626">不可替代验收</text>
+  </g>
+
+  <!-- Arrows -->
+  <path d="M 394 172 L 506 172" stroke="#2563EB" stroke-width="2.2" fill="none" marker-end="url(#aB)"/>
+  <rect x="410" y="152" width="84" height="36" rx="7" fill="#FFFFFF" stroke="#93C5FD" stroke-width="1.4"/>
+  <text x="452" y="168" text-anchor="middle" class="f lbl">HTTPS /api</text>
+  <text x="452" y="183" text-anchor="middle" class="f cs">Bearer JWT</text>
+
+  <path d="M 394 332 L 478 332 L 478 218 L 506 218" stroke="#2563EB" stroke-width="2.2" fill="none" marker-end="url(#aB)"/>
+  <rect x="410" y="314" width="84" height="36" rx="7" fill="#FFFFFF" stroke="#93C5FD" stroke-width="1.4"/>
+  <text x="452" y="330" text-anchor="middle" class="f lbl">HTTPS Web</text>
+  <text x="452" y="345" text-anchor="middle" class="f cs">JWT+Cookie</text>
+
+  <path d="M 634 176 L 660 176" stroke="#7C3AED" stroke-width="2.2" fill="none" marker-end="url(#aP)"/>
+  <path d="M 774 244 L 774 280" stroke="#2563EB" stroke-width="2.2" fill="none" marker-end="url(#aB)"/>
+  <rect x="724" y="252" width="100" height="22" rx="6" fill="#EEF2FF" stroke="#A5B4FC" stroke-width="1.2"/>
+  <text x="774" y="267" text-anchor="middle" class="f lbl" fill="#3730A3">JDBC 事务</text>
+
+  <!-- Footer -->
+  <rect x="20" y="406" width="880" height="38" rx="8" fill="#F8FAFC" stroke="#CBD5E1" stroke-width="1.4"/>
+  <text x="34" y="430" class="f ct" fill="#1E3A8A">交付底线：</text>
+  <text x="106" y="430" class="f cs">生产强制 HTTPS + MySQL 8；正式端断连绝不回退演示数据；Win/macOS 安装包须分别实测 ExifTool 与凭据库。</text>
+</svg>

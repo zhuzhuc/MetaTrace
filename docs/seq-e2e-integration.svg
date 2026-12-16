@@ -1,0 +1,90 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 920 462" width="2760" height="1386" shape-rendering="geometricPrecision" text-rendering="geometricPrecision">
+  <defs>
+    <style>
+      .f { font-family: -apple-system, BlinkMacSystemFont, "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", "Segoe UI", sans-serif; }
+      .title { font-size: 20px; font-weight: 800; fill: #0F172A; }
+      .sub { font-size: 12px; font-weight: 500; fill: #334155; }
+      .cw { font-size: 13px; font-weight: 700; fill: #FFFFFF; }
+      .msg { font-size: 12px; font-weight: 700; fill: #0F172A; }
+      .ev { font-size: 11.4px; font-weight: 600; fill: #1E3A8A; }
+      .badge { font-size: 11.5px; font-weight: 800; fill: #FFFFFF; }
+    </style>
+    <marker id="aP" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto"><path d="M 1 1.5 L 8.5 5 L 1 8.5 Z" fill="#7C3AED"/></marker>
+    <marker id="aG" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto"><path d="M 1 1.5 L 8.5 5 L 1 8.5 Z" fill="#059669"/></marker>
+    <marker id="aB" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto"><path d="M 1 1.5 L 8.5 5 L 1 8.5 Z" fill="#2563EB"/></marker>
+    <marker id="aA" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto"><path d="M 1 1.5 L 8.5 5 L 1 8.5 Z" fill="#D97706"/></marker>
+  </defs>
+
+  <rect width="920" height="462" rx="14" fill="#FFFFFF" stroke="#CBD5E1" stroke-width="1.5"/>
+  <text x="24" y="34" class="f title">净迹 MetaTrace · 双端全链路联调时序与五步可观测证据</text>
+  <text x="896" y="34" text-anchor="end" class="f sub">四真实账号闭环：先发规则 → 再拉规则 → 本地处理 → 脱敏上报 → 看板与审计追溯</text>
+  <line x1="24" y1="48" x2="896" y2="48" stroke="#E2E8F0" stroke-width="1.5"/>
+
+  <!-- Lifelines -->
+  <line x1="112" y1="98" x2="112" y2="404" stroke="#94A3B8" stroke-width="1.6" stroke-dasharray="5 4"/>
+  <line x1="336" y1="98" x2="336" y2="404" stroke="#94A3B8" stroke-width="1.6" stroke-dasharray="5 4"/>
+  <line x1="560" y1="98" x2="560" y2="404" stroke="#94A3B8" stroke-width="1.6" stroke-dasharray="5 4"/>
+  <line x1="784" y1="98" x2="784" y2="404" stroke="#94A3B8" stroke-width="1.6" stroke-dasharray="5 4"/>
+
+  <g transform="translate(32, 58)">
+    <rect width="160" height="38" rx="8" fill="#7C3AED"/>
+    <text x="80" y="24" text-anchor="middle" class="f cw">Web (管理员/审计)</text>
+  </g>
+  <g transform="translate(256, 58)">
+    <rect width="160" height="38" rx="8" fill="#2563EB"/>
+    <text x="80" y="24" text-anchor="middle" class="f cw">Spring Boot 服务端</text>
+  </g>
+  <g transform="translate(480, 58)">
+    <rect width="160" height="38" rx="8" fill="#059669"/>
+    <text x="80" y="24" text-anchor="middle" class="f cw">JavaFX 桌面端(甲)</text>
+  </g>
+  <g transform="translate(704, 58)">
+    <rect width="160" height="38" rx="8" fill="#1E293B"/>
+    <text x="80" y="24" text-anchor="middle" class="f cw">可观测验收证据</text>
+  </g>
+
+  <!-- Step 1 -->
+  <circle cx="32" cy="128" r="11" fill="#7C3AED"/><text x="32" y="132" text-anchor="middle" class="f badge">1</text>
+  <path d="M 112 128 L 334 128" stroke="#7C3AED" stroke-width="2" fill="none" marker-end="url(#aP)"/>
+  <text x="223" y="121" text-anchor="middle" class="f msg">管理员登录并发布新规则</text>
+  <text x="223" y="143" text-anchor="middle" class="f sub">POST /auth/login · /rules/drafts/{id}/publish</text>
+  <rect x="668" y="110" width="232" height="38" rx="7" fill="#F5F3FF" stroke="#C4B5FD" stroke-width="1.3"/>
+  <text x="784" y="134" text-anchor="middle" class="f ev" fill="#5B21B6">规则版本 +1 · 发布审计入库</text>
+
+  <!-- Step 2 -->
+  <circle cx="32" cy="186" r="11" fill="#059669"/><text x="32" y="190" text-anchor="middle" class="f badge">2</text>
+  <path d="M 560 186 L 338 186" stroke="#059669" stroke-width="2" fill="none" marker-end="url(#aG)"/>
+  <text x="449" y="179" text-anchor="middle" class="f msg">用户甲登录并拉取生效规则</text>
+  <text x="449" y="201" text-anchor="middle" class="f sub">GET /api/v1/rules/active（落盘缓存）</text>
+  <rect x="668" y="168" width="232" height="38" rx="7" fill="#ECFDF5" stroke="#6EE7B7" stroke-width="1.3"/>
+  <text x="784" y="192" text-anchor="middle" class="f ev" fill="#065F46">客户端版本号与服务端一致</text>
+
+  <!-- Step 3 -->
+  <circle cx="32" cy="244" r="11" fill="#059669"/><text x="32" y="248" text-anchor="middle" class="f badge">3</text>
+  <rect x="466" y="224" width="188" height="40" rx="7" fill="#ECFDF5" stroke="#10B981" stroke-width="1.5"/>
+  <text x="560" y="241" text-anchor="middle" class="f msg" fill="#065F46">本地扫描 + 清理 + 复检</text>
+  <text x="560" y="257" text-anchor="middle" class="f sub">全程不出网 · 生成 _clean</text>
+  <rect x="668" y="225" width="232" height="38" rx="7" fill="#ECFDF5" stroke="#6EE7B7" stroke-width="1.3"/>
+  <text x="784" y="249" text-anchor="middle" class="f ev" fill="#065F46">原件哈希不变 · 副本复检通过</text>
+
+  <!-- Step 4 -->
+  <circle cx="32" cy="302" r="11" fill="#2563EB"/><text x="32" y="306" text-anchor="middle" class="f badge">4</text>
+  <path d="M 560 302 L 338 302" stroke="#2563EB" stroke-width="2" fill="none" marker-end="url(#aB)"/>
+  <text x="449" y="295" text-anchor="middle" class="f msg">上报白名单脱敏任务摘要</text>
+  <text x="449" y="317" text-anchor="middle" class="f sub">POST /api/v1/tasks（按 task_uuid 幂等）</text>
+  <rect x="668" y="284" width="232" height="38" rx="7" fill="#EFF6FF" stroke="#93C5FD" stroke-width="1.3"/>
+  <text x="784" y="308" text-anchor="middle" class="f ev">201 入库 · 重传幂等 · 无原值</text>
+
+  <!-- Step 5 -->
+  <circle cx="32" cy="360" r="11" fill="#D97706"/><text x="32" y="364" text-anchor="middle" class="f badge">5</text>
+  <path d="M 112 360 L 334 360" stroke="#D97706" stroke-width="2" fill="none" marker-end="url(#aA)"/>
+  <text x="223" y="353" text-anchor="middle" class="f msg">三角色看板核对 + 审计导出</text>
+  <text x="223" y="375" text-anchor="middle" class="f sub">GET /stats · /tasks · /audit/events · /exports</text>
+  <rect x="668" y="342" width="232" height="38" rx="7" fill="#FFFBEB" stroke="#F59E0B" stroke-width="1.3"/>
+  <text x="784" y="366" text-anchor="middle" class="f ev" fill="#92400E">权限范围准确 · 双向定位可查</text>
+
+  <!-- Footer -->
+  <rect x="20" y="412" width="880" height="36" rx="8" fill="#F8FAFC" stroke="#CBD5E1" stroke-width="1.4"/>
+  <text x="34" y="435" class="f msg" fill="#1E3A8A">联调原则：</text>
+  <text x="108" y="435" class="f sub">服务端是唯一真相，客户端是脱敏摘要生产者；严禁仅切换前端角色或加载演示 JSON 替代真实四账号闭环。</text>
+</svg>

@@ -1,0 +1,252 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 960 736" width="2880" height="2208" shape-rendering="geometricPrecision" text-rendering="geometricPrecision">
+  <defs>
+    <style>
+      .f { font-family: -apple-system, BlinkMacSystemFont, "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", "Segoe UI", sans-serif; }
+      .m { font-family: "SF Mono", Menlo, Consolas, monospace; }
+      .title { font-size: 20px; font-weight: 800; fill: #0F172A; }
+      .sub { font-size: 12px; font-weight: 500; fill: #334155; }
+      .zone { font-size: 13px; font-weight: 800; }
+      .th { font-size: 12.5px; font-weight: 700; fill: #FFFFFF; }
+      .col { font-size: 11.4px; font-weight: 500; fill: #0F172A; }
+      .key { font-size: 10px; font-weight: 800; }
+      .pk { fill: #D97706; }
+      .fk { fill: #2563EB; }
+      .uk { fill: #059669; }
+      .rel { font-size: 11px; font-weight: 700; fill: #334155; }
+    </style>
+  </defs>
+
+  <rect width="960" height="736" rx="14" fill="#FFFFFF" stroke="#CBD5E1" stroke-width="1.5"/>
+  <text x="22" y="34" class="f title">净迹 MetaTrace · 核心数据库 E-R 图（四大域 · 12 张核心表）</text>
+  <text x="938" y="34" text-anchor="end" class="f sub">MySQL 8 · UTC 存储 · 历史任务/规则版本/审计事件只增不删</text>
+  <line x1="22" y1="48" x2="938" y2="48" stroke="#E2E8F0" stroke-width="1.5"/>
+
+  <!-- Domain Zones -->
+  <rect x="18" y="60" width="560" height="318" rx="10" fill="#F0F7FF" stroke="#93C5FD" stroke-width="1.5"/>
+  <text x="30" y="80" class="f zone" fill="#1D4ED8">一、身份与会话域（5 表）</text>
+
+  <rect x="594" y="60" width="348" height="318" rx="10" fill="#F5F3FF" stroke="#C4B5FD" stroke-width="1.5"/>
+  <text x="606" y="80" class="f zone" fill="#6D28D9">二、规则版本域（3 表）</text>
+
+  <rect x="18" y="420" width="560" height="276" rx="10" fill="#ECFDF5" stroke="#6EE7B7" stroke-width="1.5"/>
+  <text x="30" y="440" class="f zone" fill="#047857">三、任务统计域（3 表 · 脱敏只增）</text>
+
+  <rect x="594" y="420" width="348" height="276" rx="10" fill="#FFFBEB" stroke="#FCD34D" stroke-width="1.5"/>
+  <text x="606" y="440" class="f zone" fill="#B45309">四、安全审计域（1 表 · 只增不删）</text>
+
+  <!-- Relationship Lines -->
+  <path d="M 96 202 L 96 274" stroke="#475569" stroke-width="1.8" fill="none"/>
+  <text x="103" y="244" class="f rel">1 : N</text>
+  <path d="M 164 316 L 198 316" stroke="#475569" stroke-width="1.8" fill="none"/>
+  <text x="167" y="309" class="f rel">N:1</text>
+
+  <path d="M 164 146 L 198 146" stroke="#2563EB" stroke-width="1.8" fill="none"/>
+  <text x="167" y="139" class="f rel">1:N</text>
+
+  <path d="M 372 152 L 398 152" stroke="#2563EB" stroke-width="1.8" fill="none"/>
+  <text x="374" y="145" class="f rel">1:N</text>
+
+  <path d="M 372 104 L 385 104 L 385 72 L 585 72 L 585 118 L 608 118" stroke="#7C3AED" stroke-width="1.6" stroke-dasharray="4 3" fill="none"/>
+  <text x="444" y="68" class="f rel">0..1 : N (publishes/edits)</text>
+
+  <path d="M 684 226 L 684 256" stroke="#7C3AED" stroke-width="1.8" fill="none"/>
+  <text x="690" y="246" class="f rel">1 : N</text>
+
+  <path d="M 768 150 L 792 150" stroke="#7C3AED" stroke-width="1.8" fill="none"/>
+  <text x="770" y="143" class="f rel">1:N</text>
+
+  <!-- Rollback self-loop -->
+  <path d="M 768 214 L 784 214 L 784 242 L 744 242 L 744 226" stroke="#7C3AED" stroke-width="1.5" stroke-dasharray="3 2" fill="none"/>
+  <text x="790" y="242" class="f rel" fill="#6D28D9">回滚自关联 (0..1:N)</text>
+
+  <!-- Cross-domain clean gutter y=378..420 -->
+  <path d="M 372 214 L 384 214 L 384 388 L 270 388 L 270 452" stroke="#059669" stroke-width="2" fill="none"/>
+  <text x="278" y="384" class="f rel" fill="#047857">1 : N (owns)</text>
+
+  <path d="M 372 230 L 392 230 L 392 399 L 656 399 L 656 452" stroke="#D97706" stroke-width="1.8" stroke-dasharray="4 3" fill="none"/>
+  <text x="614" y="395" class="f rel" fill="#B45309">0..1 : N (操作者可空)</text>
+
+  <path d="M 608 196 L 586 196 L 586 411 L 340 411 L 340 452" stroke="#059669" stroke-width="1.8" stroke-dasharray="5 3" fill="none"/>
+  <text x="414" y="408" class="f rel" fill="#047857">1 : N (关联不可变规则版本)</text>
+
+  <path d="M 198 548 L 174 548" stroke="#059669" stroke-width="1.8" fill="none"/>
+  <text x="176" y="541" class="f rel">1:N</text>
+
+  <path d="M 372 548 L 398 548" stroke="#059669" stroke-width="1.8" fill="none"/>
+  <text x="375" y="541" class="f rel">1:N</text>
+
+  <!-- 1. roles -->
+  <g transform="translate(30, 92)">
+    <rect x="2" y="3" width="134" height="110" rx="7" fill="#0F172A" fill-opacity="0.06"/>
+    <rect width="134" height="110" rx="7" fill="#FFFFFF" stroke="#60A5FA" stroke-width="1.4"/>
+    <rect width="134" height="25" rx="7" fill="#2563EB"/><rect y="16" width="134" height="9" fill="#2563EB"/>
+    <text x="8" y="17" class="m th">roles (3类)</text>
+    <text x="8" y="41" class="m key pk">PK</text><text x="27" y="41" class="m col">id</text>
+    <text x="8" y="58" class="m key uk">UK</text><text x="27" y="58" class="m col">code</text>
+    <text x="8" y="75" class="m col">name, desc</text>
+    <text x="8" y="92" class="m col">data_scope</text>
+  </g>
+
+  <!-- 2. role_permissions -->
+  <g transform="translate(30, 274)">
+    <rect x="2" y="3" width="134" height="82" rx="7" fill="#0F172A" fill-opacity="0.06"/>
+    <rect width="134" height="82" rx="7" fill="#FFFFFF" stroke="#60A5FA" stroke-width="1.4"/>
+    <rect width="134" height="25" rx="7" fill="#2563EB"/><rect y="16" width="134" height="9" fill="#2563EB"/>
+    <text x="8" y="17" class="m th">role_perms</text>
+    <text x="8" y="46" class="m key pk">PK</text><text x="27" y="46" class="m col">role_id</text>
+    <text x="8" y="66" class="m key pk">PK</text><text x="27" y="66" class="m col">perm_id</text>
+  </g>
+
+  <!-- 3. permissions -->
+  <g transform="translate(198, 274)">
+    <rect x="2" y="3" width="174" height="92" rx="7" fill="#0F172A" fill-opacity="0.06"/>
+    <rect width="174" height="92" rx="7" fill="#FFFFFF" stroke="#60A5FA" stroke-width="1.4"/>
+    <rect width="174" height="25" rx="7" fill="#2563EB"/><rect y="16" width="174" height="9" fill="#2563EB"/>
+    <text x="8" y="17" class="m th">permissions (9项)</text>
+    <text x="8" y="42" class="m key pk">PK</text><text x="27" y="42" class="m col">id</text>
+    <text x="8" y="60" class="m key uk">UK</text><text x="27" y="60" class="m col">code : VARCHAR</text>
+    <text x="8" y="78" class="m col">name, category*</text>
+  </g>
+
+  <!-- 4. users -->
+  <g transform="translate(198, 92)">
+    <rect x="2" y="3" width="174" height="164" rx="7" fill="#0F172A" fill-opacity="0.06"/>
+    <rect width="174" height="164" rx="7" fill="#FFFFFF" stroke="#2563EB" stroke-width="1.6"/>
+    <rect width="174" height="25" rx="7" fill="#1E3A8A"/><rect y="16" width="174" height="9" fill="#1E3A8A"/>
+    <text x="8" y="17" class="m th">users (用户主表)</text>
+    <text x="8" y="42" class="m key pk">PK</text><text x="27" y="42" class="m col">id</text>
+    <text x="8" y="58" class="m key uk">UK</text><text x="27" y="58" class="m col">username (3~32)</text>
+    <text x="8" y="74" class="m key fk">FK</text><text x="27" y="74" class="m col">role_id</text>
+    <text x="8" y="90" class="m col">display_name, dept</text>
+    <text x="8" y="106" class="m col">password_hash</text>
+    <text x="8" y="122" class="m col">status, locked</text>
+    <text x="8" y="138" class="m col">must_chg_pwd</text>
+    <text x="8" y="154" class="m col">temp_pwd_exp</text>
+  </g>
+
+  <!-- 5. sessions -->
+  <g transform="translate(398, 92)">
+    <rect x="2" y="3" width="166" height="164" rx="7" fill="#0F172A" fill-opacity="0.06"/>
+    <rect width="166" height="164" rx="7" fill="#FFFFFF" stroke="#60A5FA" stroke-width="1.4"/>
+    <rect width="166" height="25" rx="7" fill="#2563EB"/><rect y="16" width="166" height="9" fill="#2563EB"/>
+    <text x="8" y="17" class="m th">sessions (会话)</text>
+    <text x="8" y="42" class="m key pk">PK</text><text x="27" y="42" class="m col">id (JWT sid)</text>
+    <text x="8" y="59" class="m key fk">FK</text><text x="27" y="59" class="m col">user_id</text>
+    <text x="8" y="76" class="m col">client_type</text>
+    <text x="8" y="93" class="m col">refresh_hash</text>
+    <text x="8" y="110" class="m col">prev_hash*</text>
+    <text x="8" y="127" class="m col">expires_at</text>
+    <text x="8" y="144" class="m col">revoked, ip*</text>
+  </g>
+
+  <!-- 6. rule_versions -->
+  <g transform="translate(608, 92)">
+    <rect x="2" y="3" width="160" height="134" rx="7" fill="#0F172A" fill-opacity="0.06"/>
+    <rect width="160" height="134" rx="7" fill="#FFFFFF" stroke="#8B5CF6" stroke-width="1.6"/>
+    <rect width="160" height="25" rx="7" fill="#6D28D9"/><rect y="16" width="160" height="9" fill="#6D28D9"/>
+    <text x="8" y="17" class="m th">rule_versions</text>
+    <text x="8" y="42" class="m key pk">PK</text><text x="27" y="42" class="m col">id</text>
+    <text x="8" y="59" class="m key uk">UK</text><text x="27" y="59" class="m col">version_num</text>
+    <text x="8" y="76" class="m col">active (唯一)</text>
+    <text x="8" y="93" class="m key fk">FK</text><text x="27" y="93" class="m col">published_by</text>
+    <text x="8" y="110" class="m col">reason (&lt;=300)</text>
+    <text x="8" y="125" class="m key fk">FK</text><text x="27" y="125" class="m col">source_ver</text>
+  </g>
+
+  <!-- 7. rule_drafts -->
+  <g transform="translate(792, 92)">
+    <rect x="2" y="3" width="136" height="120" rx="7" fill="#0F172A" fill-opacity="0.06"/>
+    <rect width="136" height="120" rx="7" fill="#FFFFFF" stroke="#A78BFA" stroke-width="1.4"/>
+    <rect width="136" height="25" rx="7" fill="#7C3AED"/><rect y="16" width="136" height="9" fill="#7C3AED"/>
+    <text x="8" y="17" class="m th">rule_drafts</text>
+    <text x="8" y="42" class="m key pk">PK</text><text x="27" y="42" class="m col">id</text>
+    <text x="8" y="59" class="m key fk">FK</text><text x="27" y="59" class="m col">base_ver*</text>
+    <text x="8" y="76" class="m key fk">FK</text><text x="27" y="76" class="m col">updated_by</text>
+    <text x="8" y="93" class="m col">items_json*</text>
+    <text x="8" y="110" class="m col">updated_at</text>
+  </g>
+
+  <!-- 8. rule_items -->
+  <g transform="translate(608, 256)">
+    <rect x="2" y="3" width="320" height="106" rx="7" fill="#0F172A" fill-opacity="0.06"/>
+    <rect width="320" height="106" rx="7" fill="#FFFFFF" stroke="#A78BFA" stroke-width="1.4"/>
+    <rect width="320" height="25" rx="7" fill="#7C3AED"/><rect y="16" width="320" height="9" fill="#7C3AED"/>
+    <text x="8" y="17" class="m th">rule_items (规则项 · 只增不改)</text>
+    <text x="8" y="43" class="m key pk">PK</text><text x="27" y="43" class="m col">id</text>
+    <text x="108" y="43" class="m key fk">FK</text><text x="128" y="43" class="m col">rule_version_id</text>
+    <text x="8" y="62" class="m key uk">UK</text><text x="27" y="62" class="m col">(rule_version_id, field_key)</text>
+    <text x="8" y="80" class="m col">formats · risk_level (高/中/低)</text>
+    <text x="8" y="97" class="m col">enabled · default_clean · sort*</text>
+  </g>
+
+  <!-- 9. task_summary -->
+  <g transform="translate(30, 452)">
+    <rect x="2" y="3" width="144" height="184" rx="7" fill="#0F172A" fill-opacity="0.06"/>
+    <rect width="144" height="184" rx="7" fill="#FFFFFF" stroke="#34D399" stroke-width="1.4"/>
+    <rect width="144" height="25" rx="7" fill="#059669"/><rect y="16" width="144" height="9" fill="#059669"/>
+    <text x="8" y="17" class="m th">task_summary</text>
+    <text x="8" y="42" class="m key pk">PK</text><text x="27" y="42" class="m col">id</text>
+    <text x="8" y="59" class="m key fk">FK</text><text x="27" y="59" class="m col">task_id</text>
+    <text x="8" y="76" class="m col">file_format</text>
+    <text x="8" y="93" class="m col">detect_status</text>
+    <text x="8" y="110" class="m col">clean_outcome</text>
+    <text x="8" y="127" class="m col">risk_before</text>
+    <text x="8" y="144" class="m col">risk_after</text>
+    <text x="8" y="161" class="m col">error_code</text>
+    <text x="8" y="176" class="m col">file_count &gt;0</text>
+  </g>
+
+  <!-- 10. tasks -->
+  <g transform="translate(198, 452)">
+    <rect x="2" y="3" width="174" height="224" rx="7" fill="#0F172A" fill-opacity="0.06"/>
+    <rect width="174" height="224" rx="7" fill="#FFFFFF" stroke="#059669" stroke-width="1.6"/>
+    <rect width="174" height="25" rx="7" fill="#047857"/><rect y="16" width="174" height="9" fill="#047857"/>
+    <text x="8" y="17" class="m th">tasks (任务 · 只增)</text>
+    <text x="8" y="42" class="m key pk">PK</text><text x="27" y="42" class="m col">id</text>
+    <text x="8" y="59" class="m key fk">FK</text><text x="27" y="59" class="m col">user_id</text>
+    <text x="8" y="76" class="m key uk">UK</text><text x="27" y="76" class="m col">(user_id,uuid)</text>
+    <text x="8" y="93" class="m key fk">FK</text><text x="27" y="93" class="m col">rule_ver_num</text>
+    <text x="8" y="110" class="m col">payload_hash*</text>
+    <text x="8" y="127" class="m col">started_at</text>
+    <text x="8" y="144" class="m col">completed_at</text>
+    <text x="8" y="161" class="m col">scanned/hit*</text>
+    <text x="8" y="178" class="m col">cleaned/part*</text>
+    <text x="8" y="195" class="m col">risk_before*</text>
+    <text x="8" y="212" class="m col">risk_after*</text>
+  </g>
+
+  <!-- 11. task_fields -->
+  <g transform="translate(398, 452)">
+    <rect x="2" y="3" width="166" height="150" rx="7" fill="#0F172A" fill-opacity="0.06"/>
+    <rect width="166" height="150" rx="7" fill="#FFFFFF" stroke="#34D399" stroke-width="1.4"/>
+    <rect width="166" height="25" rx="7" fill="#059669"/><rect y="16" width="166" height="9" fill="#059669"/>
+    <text x="8" y="17" class="m th">task_fields</text>
+    <text x="8" y="42" class="m key pk">PK</text><text x="27" y="42" class="m col">id</text>
+    <text x="8" y="60" class="m key fk">FK</text><text x="27" y="60" class="m col">task_id</text>
+    <text x="8" y="78" class="m col">field_key</text>
+    <text x="8" y="96" class="m col">hit_count &gt;=0</text>
+    <text x="8" y="114" class="m col">cleaned_cnt*</text>
+    <text x="8" y="132" class="m col">residual &lt;=hit</text>
+  </g>
+
+  <!-- 12. audit_events -->
+  <g transform="translate(608, 452)">
+    <rect x="2" y="3" width="320" height="224" rx="7" fill="#0F172A" fill-opacity="0.06"/>
+    <rect width="320" height="224" rx="7" fill="#FFFFFF" stroke="#F59E0B" stroke-width="1.6"/>
+    <rect width="320" height="25" rx="7" fill="#B45309"/><rect y="16" width="320" height="9" fill="#B45309"/>
+    <text x="8" y="17" class="m th">audit_events (不可变审计表)</text>
+    <text x="8" y="43" class="m key pk">PK</text><text x="27" y="43" class="m col">id</text>
+    <text x="120" y="43" class="m col">created_at (UTC)</text>
+    <text x="8" y="63" class="m col">event_category (LOGIN / OPERATION)</text>
+    <text x="8" y="83" class="m key fk">FK</text><text x="27" y="83" class="m col">actor_user_id (可空) · role*</text>
+    <text x="8" y="103" class="m col">action (登录/管理/拒绝/发布/上报/导出)</text>
+    <text x="8" y="123" class="m col">target_type · target_id (双向追溯)</text>
+    <text x="8" y="143" class="m col">outcome (SUCCESS / FAILURE / DENIED)</text>
+    <text x="8" y="163" class="m col">reason (&lt;=300 零密码/令牌/原值)</text>
+    <text x="8" y="183" class="m col">request_id · ip_address*</text>
+    <text x="8" y="208" class="f rel" fill="#B45309">无改删接口 · 导出防公式注入并自留痕</text>
+  </g>
+
+  <!-- Legend -->
+  <text x="22" y="720" class="f sub">图例：<tspan class="m key pk">PK</tspan> 主键　<tspan class="m key fk">FK</tspan> 外键　<tspan class="m key uk">UK</tspan> 唯一约束　｜　实线：强归属　虚线：可空(0..1:N)或跨域关联　｜　* 架构细化/快照字段（待确认）</text>
+</svg>

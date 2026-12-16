@@ -1,0 +1,121 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 920 420" width="2760" height="1260" shape-rendering="geometricPrecision" text-rendering="geometricPrecision">
+  <defs>
+    <style>
+      .f { font-family: -apple-system, BlinkMacSystemFont, "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", "Segoe UI", sans-serif; }
+      .title { font-size: 20px; font-weight: 800; fill: #0F172A; }
+      .sub { font-size: 12px; font-weight: 500; fill: #334155; }
+      .cw { font-size: 12.5px; font-weight: 700; fill: #FFFFFF; }
+      .ct { font-size: 12.5px; font-weight: 700; fill: #0F172A; }
+      .cs { font-size: 11.4px; font-weight: 500; fill: #1E293B; }
+      .lbl { font-size: 11px; font-weight: 800; }
+      .ok { fill: #047857; }
+      .err { fill: #B91C1C; }
+    </style>
+    <marker id="aG" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto"><path d="M 1 1.5 L 8.5 5 L 1 8.5 Z" fill="#059669"/></marker>
+    <marker id="aB" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto"><path d="M 1 1.5 L 8.5 5 L 1 8.5 Z" fill="#2563EB"/></marker>
+    <marker id="aR" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto"><path d="M 1 1.5 L 8.5 5 L 1 8.5 Z" fill="#DC2626"/></marker>
+  </defs>
+
+  <rect width="920" height="420" rx="14" fill="#FFFFFF" stroke="#CBD5E1" stroke-width="1.5"/>
+  <text x="24" y="34" class="f title">净迹 MetaTrace · 本地元数据清理与复检安全流水线</text>
+  <text x="896" y="34" text-anchor="end" class="f sub">四道原件保险：不改原件 · 写前验哈希 · 失败删临时 · 复检再发布</text>
+  <line x1="24" y1="48" x2="896" y2="48" stroke="#E2E8F0" stroke-width="1.5"/>
+
+  <!-- Happy Band -->
+  <rect x="20" y="60" width="880" height="192" rx="10" fill="#F0FDF4" stroke="#6EE7B7" stroke-width="1.5"/>
+  <text x="34" y="82" class="f lbl ok">正向安全清理主链路（逐步校验 · 未通过复检绝不发布）</text>
+
+  <!-- Rollback Band -->
+  <rect x="20" y="268" width="880" height="134" rx="10" fill="#FEF2F2" stroke="#F87171" stroke-width="1.5"/>
+  <text x="34" y="290" class="f lbl err">异常隔离与安全回滚通道（单点失败不中断批量队列 · 原件哈希不变）</text>
+
+  <!-- 5 Stages -->
+  <g transform="translate(32, 96)">
+    <rect x="2" y="3" width="148" height="136" rx="8" fill="#0F172A" fill-opacity="0.06"/>
+    <rect width="148" height="136" rx="8" fill="#FFFFFF" stroke="#10B981" stroke-width="1.5"/>
+    <rect width="148" height="28" rx="8" fill="#059669"/><rect y="18" width="148" height="10" fill="#059669"/>
+    <text x="74" y="19" text-anchor="middle" class="f cw">1. 确认与验哈希</text>
+    <text x="74" y="52" text-anchor="middle" class="f cs">勾选清理字段</text>
+    <text x="74" y="74" text-anchor="middle" class="f cs">确认副本与目录</text>
+    <rect x="10" y="92" width="128" height="30" rx="6" fill="#ECFDF5" stroke="#34D399" stroke-width="1.2"/>
+    <text x="74" y="112" text-anchor="middle" class="f lbl ok">核对原件SHA-256</text>
+  </g>
+
+  <g transform="translate(208, 96)">
+    <rect x="2" y="3" width="148" height="136" rx="8" fill="#0F172A" fill-opacity="0.06"/>
+    <rect width="148" height="136" rx="8" fill="#FFFFFF" stroke="#10B981" stroke-width="1.5"/>
+    <rect width="148" height="28" rx="8" fill="#059669"/><rect y="18" width="148" height="10" fill="#059669"/>
+    <text x="74" y="19" text-anchor="middle" class="f cw">2. 只读写临时</text>
+    <text x="74" y="50" text-anchor="middle" class="f cs">只读打开原件</text>
+    <text x="74" y="70" text-anchor="middle" class="f cs">OOXML 定向清</text>
+    <text x="74" y="90" text-anchor="middle" class="f cs">PDF 全量禁增量</text>
+    <text x="74" y="110" text-anchor="middle" class="f cs">JPEG 保方向色彩</text>
+  </g>
+
+  <g transform="translate(384, 96)">
+    <rect x="2" y="3" width="148" height="136" rx="8" fill="#0F172A" fill-opacity="0.06"/>
+    <rect width="148" height="136" rx="8" fill="#FFFFFF" stroke="#2563EB" stroke-width="1.6"/>
+    <rect width="148" height="28" rx="8" fill="#2563EB"/><rect y="18" width="148" height="10" fill="#2563EB"/>
+    <text x="74" y="19" text-anchor="middle" class="f cw">3. 临时副本复检</text>
+    <text x="74" y="52" text-anchor="middle" class="f cs">重解析临时文件</text>
+    <text x="74" y="74" text-anchor="middle" class="f cs">验全位置已清除</text>
+    <rect x="10" y="92" width="128" height="30" rx="6" fill="#EFF6FF" stroke="#60A5FA" stroke-width="1.2"/>
+    <text x="74" y="112" text-anchor="middle" class="f lbl" fill="#1D4ED8">二次验原件未变</text>
+  </g>
+
+  <g transform="translate(560, 96)">
+    <rect x="2" y="3" width="148" height="136" rx="8" fill="#0F172A" fill-opacity="0.06"/>
+    <rect width="148" height="136" rx="8" fill="#FFFFFF" stroke="#10B981" stroke-width="1.5"/>
+    <rect width="148" height="28" rx="8" fill="#059669"/><rect y="18" width="148" height="10" fill="#059669"/>
+    <text x="74" y="19" text-anchor="middle" class="f cw">4. 原子发 _clean</text>
+    <text x="74" y="54" text-anchor="middle" class="f ct">原名_clean.ext</text>
+    <text x="74" y="78" text-anchor="middle" class="f cs">同名自动加序号</text>
+    <text x="74" y="102" text-anchor="middle" class="f cs">绝不覆盖原件</text>
+  </g>
+
+  <g transform="translate(736, 96)">
+    <rect x="2" y="3" width="152" height="136" rx="8" fill="#0F172A" fill-opacity="0.06"/>
+    <rect width="152" height="136" rx="8" fill="#FFFFFF" stroke="#7C3AED" stroke-width="1.5"/>
+    <rect width="152" height="28" rx="8" fill="#7C3AED"/><rect y="18" width="152" height="10" fill="#7C3AED"/>
+    <text x="76" y="19" text-anchor="middle" class="f cw">5. 归类与完成页</text>
+    <rect x="10" y="38" width="132" height="26" rx="6" fill="#ECFDF5" stroke="#34D399"/>
+    <text x="76" y="56" text-anchor="middle" class="f lbl ok">无残留 → 已清理</text>
+    <rect x="10" y="72" width="132" height="26" rx="6" fill="#FFFBEB" stroke="#F59E0B"/>
+    <text x="76" y="90" text-anchor="middle" class="f lbl" fill="#B45309">有残留 → 部分清理</text>
+    <text x="76" y="118" text-anchor="middle" class="f cs">六态汇总 · 对比上报</text>
+  </g>
+
+  <!-- Stage Arrows -->
+  <path d="M 180 164 L 206 164" stroke="#059669" stroke-width="2.2" fill="none" marker-end="url(#aG)"/>
+  <path d="M 356 164 L 382 164" stroke="#059669" stroke-width="2.2" fill="none" marker-end="url(#aG)"/>
+  <path d="M 532 164 L 558 164" stroke="#2563EB" stroke-width="2.2" fill="none" marker-end="url(#aB)"/>
+  <path d="M 708 164 L 734 164" stroke="#059669" stroke-width="2.2" fill="none" marker-end="url(#aG)"/>
+
+  <!-- Exception Cards -->
+  <g transform="translate(32, 304)">
+    <rect width="148" height="82" rx="8" fill="#FFFFFF" stroke="#F87171" stroke-width="1.4"/>
+    <text x="74" y="28" text-anchor="middle" class="f ct" fill="#B91C1C">中止并提示重检</text>
+    <text x="74" y="50" text-anchor="middle" class="f cs">原件已被修改</text>
+    <text x="74" y="70" text-anchor="middle" class="f cs">不生成副本</text>
+  </g>
+  <g transform="translate(208, 304)">
+    <rect width="324" height="82" rx="8" fill="#FFFFFF" stroke="#F87171" stroke-width="1.4"/>
+    <text x="162" y="26" text-anchor="middle" class="f ct" fill="#B91C1C">删除未完成临时文件 · 保留原件与旧副本</text>
+    <text x="162" y="49" text-anchor="middle" class="f cs">取消 / 磁盘不足 / 写入异常 / 复检失败</text>
+    <text x="162" y="70" text-anchor="middle" class="f cs">明确失败原因 · 支持单项重试 · 其余继续</text>
+  </g>
+  <g transform="translate(560, 304)">
+    <rect width="328" height="82" rx="8" fill="#FFFFFF" stroke="#F59E0B" stroke-width="1.4"/>
+    <text x="164" y="26" text-anchor="middle" class="f ct" fill="#B45309">统计保守兜底口径（对接看板）</text>
+    <text x="164" y="49" text-anchor="middle" class="f cs">未处理/失败：复检后按原风险保守计入</text>
+    <text x="164" y="70" text-anchor="middle" class="f cs">部分清理：不计清理率分子，列残留字段</text>
+  </g>
+
+  <!-- Exception Down Arrows -->
+  <path d="M 106 232 L 106 302" stroke="#DC2626" stroke-width="2" stroke-dasharray="4 3" fill="none" marker-end="url(#aR)"/>
+  <text x="114" y="264" class="f lbl err">已变化</text>
+  <path d="M 282 232 L 282 302" stroke="#DC2626" stroke-width="2" stroke-dasharray="4 3" fill="none" marker-end="url(#aR)"/>
+  <text x="290" y="264" class="f lbl err">取消/异常</text>
+  <path d="M 458 232 L 458 302" stroke="#DC2626" stroke-width="2" stroke-dasharray="4 3" fill="none" marker-end="url(#aR)"/>
+  <text x="466" y="264" class="f lbl err">复检失败</text>
+</svg>

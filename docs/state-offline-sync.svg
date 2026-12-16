@@ -1,0 +1,142 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 920 426" width="2760" height="1278" shape-rendering="geometricPrecision" text-rendering="geometricPrecision">
+  <defs>
+    <style>
+      .f { font-family: -apple-system, BlinkMacSystemFont, "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", "Segoe UI", sans-serif; }
+      .title { font-size: 20px; font-weight: 800; fill: #0F172A; }
+      .sub { font-size: 12px; font-weight: 500; fill: #334155; }
+      .zone { font-size: 13px; font-weight: 800; }
+      .cw { font-size: 12.5px; font-weight: 700; fill: #FFFFFF; }
+      .ct { font-size: 12.5px; font-weight: 700; fill: #0F172A; }
+      .cs { font-size: 11.4px; font-weight: 500; fill: #1E293B; }
+      .lbl { font-size: 11px; font-weight: 700; fill: #1E293B; }
+    </style>
+    <marker id="aB" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto"><path d="M 1 1.5 L 8.5 5 L 1 8.5 Z" fill="#2563EB"/></marker>
+    <marker id="aG" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto"><path d="M 1 1.5 L 8.5 5 L 1 8.5 Z" fill="#059669"/></marker>
+    <marker id="aR" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto"><path d="M 1 1.5 L 8.5 5 L 1 8.5 Z" fill="#DC2626"/></marker>
+    <marker id="aA" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto"><path d="M 1 1.5 L 8.5 5 L 1 8.5 Z" fill="#D97706"/></marker>
+    <marker id="aS" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto"><path d="M 1 1.5 L 8.5 5 L 1 8.5 Z" fill="#475569"/></marker>
+  </defs>
+
+  <rect width="920" height="426" rx="14" fill="#FFFFFF" stroke="#CBD5E1" stroke-width="1.5"/>
+  <text x="24" y="34" class="f title">净迹 MetaTrace · 离线处理与断网补传状态机</text>
+  <text x="896" y="34" text-anchor="end" class="f sub">四态同步机制 · 按账号严格隔离队列 · 独立离线永不上报</text>
+  <line x1="24" y1="48" x2="896" y2="48" stroke="#E2E8F0" stroke-width="1.5"/>
+
+  <!-- Left: Standalone Offline -->
+  <rect x="20" y="60" width="212" height="302" rx="10" fill="#F8FAFC" stroke="#64748B" stroke-width="1.5" stroke-dasharray="5 3"/>
+  <text x="32" y="82" class="f zone" fill="#334155">独立离线模式（隔离）</text>
+
+  <circle cx="126" cy="112" r="7" fill="#475569"/>
+  <path d="M 126 119 L 126 154" stroke="#475569" stroke-width="2" fill="none" marker-end="url(#aS)"/>
+  <text x="126" y="142" text-anchor="middle" class="f lbl">主动选「仅本机使用」</text>
+
+  <g transform="translate(34, 156)">
+    <rect x="2" y="3" width="184" height="106" rx="9" fill="#0F172A" fill-opacity="0.06"/>
+    <rect width="184" height="106" rx="9" fill="#FFFFFF" stroke="#475569" stroke-width="1.5"/>
+    <rect width="184" height="28" rx="9" fill="#475569"/><rect y="18" width="184" height="10" fill="#475569"/>
+    <text x="92" y="19" text-anchor="middle" class="f cw">LocalOnly 仅本机</text>
+    <text x="92" y="50" text-anchor="middle" class="f cs">内置默认规则处理</text>
+    <text x="92" y="72" text-anchor="middle" class="f cs">不建平台任务记录</text>
+    <text x="92" y="94" text-anchor="middle" class="f lbl" fill="#B91C1C">永不入队 · 永不上报</text>
+  </g>
+  <rect x="34" y="280" width="184" height="66" rx="7" fill="#FEF2F2" stroke="#F87171" stroke-width="1.3"/>
+  <text x="126" y="302" text-anchor="middle" class="f lbl" fill="#B91C1C">严禁静默降级</text>
+  <text x="126" y="322" text-anchor="middle" class="f cs">401/403 失败时绝不</text>
+  <text x="126" y="338" text-anchor="middle" class="f cs">自动切入离线模式</text>
+
+  <!-- Right: Sync State Machine -->
+  <rect x="248" y="60" width="652" height="302" rx="10" fill="#F0F7FF" stroke="#60A5FA" stroke-width="1.5"/>
+  <text x="262" y="82" class="f zone" fill="#1E3A8A">已登录账号任务同步状态机（四态流转 + 异常终态）</text>
+
+  <circle cx="282" cy="148" r="7" fill="#1D4ED8"/>
+
+  <!-- Pending -->
+  <g transform="translate(322, 110)">
+    <rect x="2" y="3" width="136" height="78" rx="9" fill="#0F172A" fill-opacity="0.06"/>
+    <rect width="136" height="78" rx="9" fill="#FFFFFF" stroke="#D97706" stroke-width="1.5"/>
+    <rect width="136" height="26" rx="9" fill="#D97706"/><rect y="18" width="136" height="8" fill="#D97706"/>
+    <text x="68" y="18" text-anchor="middle" class="f cw">待同步 Pending</text>
+    <text x="68" y="47" text-anchor="middle" class="f cs">断网完成后入队</text>
+    <text x="68" y="66" text-anchor="middle" class="f cs">按账号隔离存储</text>
+  </g>
+
+  <!-- Syncing -->
+  <g transform="translate(524, 110)">
+    <rect x="2" y="3" width="136" height="78" rx="9" fill="#0F172A" fill-opacity="0.06"/>
+    <rect width="136" height="78" rx="9" fill="#FFFFFF" stroke="#2563EB" stroke-width="1.6"/>
+    <rect width="136" height="26" rx="9" fill="#2563EB"/><rect y="18" width="136" height="8" fill="#2563EB"/>
+    <text x="68" y="18" text-anchor="middle" class="f cw">同步中 Syncing</text>
+    <text x="68" y="47" text-anchor="middle" class="f cs">POST /v1/tasks</text>
+    <text x="68" y="66" text-anchor="middle" class="f cs">仅白名单摘要</text>
+  </g>
+
+  <!-- Synced -->
+  <g transform="translate(736, 110)">
+    <rect x="2" y="3" width="148" height="78" rx="9" fill="#0F172A" fill-opacity="0.06"/>
+    <rect width="148" height="78" rx="9" fill="#FFFFFF" stroke="#059669" stroke-width="1.5"/>
+    <rect width="148" height="26" rx="9" fill="#059669"/><rect y="18" width="148" height="8" fill="#059669"/>
+    <text x="74" y="18" text-anchor="middle" class="f cw">已同步 Synced</text>
+    <text x="74" y="47" text-anchor="middle" class="f cs">200/201 幂等入库</text>
+    <text x="74" y="66" text-anchor="middle" class="f cs">删本地队列项</text>
+  </g>
+
+  <!-- Cleared -->
+  <g transform="translate(322, 260)">
+    <rect width="136" height="78" rx="9" fill="#FFFFFF" stroke="#64748B" stroke-width="1.4"/>
+    <rect width="136" height="26" rx="9" fill="#64748B"/><rect y="18" width="136" height="8" fill="#64748B"/>
+    <text x="68" y="18" text-anchor="middle" class="f cw">已清除 Cleared</text>
+    <text x="68" y="47" text-anchor="middle" class="f cs">用户主动删除</text>
+    <text x="68" y="66" text-anchor="middle" class="f cs">未传脱敏摘要</text>
+  </g>
+
+  <!-- SyncFailed -->
+  <g transform="translate(524, 260)">
+    <rect width="136" height="78" rx="9" fill="#FFFFFF" stroke="#B45309" stroke-width="1.5"/>
+    <rect width="136" height="26" rx="9" fill="#B45309"/><rect y="18" width="136" height="8" fill="#B45309"/>
+    <text x="68" y="18" text-anchor="middle" class="f cw">同步失败 Failed</text>
+    <text x="68" y="47" text-anchor="middle" class="f cs">超时/5xx/409</text>
+    <text x="68" y="66" text-anchor="middle" class="f cs">重试不重清文件</text>
+  </g>
+
+  <!-- Terminated -->
+  <g transform="translate(736, 260)">
+    <rect width="148" height="78" rx="9" fill="#FFFFFF" stroke="#DC2626" stroke-width="1.5"/>
+    <rect width="148" height="26" rx="9" fill="#DC2626"/><rect y="18" width="148" height="8" fill="#DC2626"/>
+    <text x="74" y="18" text-anchor="middle" class="f cw">终止 401 / 403</text>
+    <text x="74" y="47" text-anchor="middle" class="f cs">停止自动重试</text>
+    <text x="74" y="66" text-anchor="middle" class="f cs">清视图回登录页</text>
+  </g>
+
+  <!-- Arrows -->
+  <path d="M 289 148 L 320 148" stroke="#D97706" stroke-width="2" fill="none" marker-end="url(#aA)"/>
+  <text x="303" y="138" text-anchor="middle" class="f lbl">断网</text>
+
+  <path d="M 282 141 L 282 96 L 592 96 L 592 108" stroke="#2563EB" stroke-width="1.8" fill="none" marker-end="url(#aB)"/>
+  <text x="438" y="92" text-anchor="middle" class="f lbl" fill="#1D4ED8">在线完成清理 → 直接上报</text>
+
+  <path d="M 458 148 L 522 148" stroke="#2563EB" stroke-width="2" fill="none" marker-end="url(#aB)"/>
+  <text x="490" y="140" text-anchor="middle" class="f lbl">同号补传</text>
+
+  <path d="M 660 148 L 734 148" stroke="#059669" stroke-width="2" fill="none" marker-end="url(#aG)"/>
+  <text x="697" y="140" text-anchor="middle" class="f lbl" fill="#047857">200/201</text>
+
+  <path d="M 568 188 L 568 258" stroke="#D97706" stroke-width="2" fill="none" marker-end="url(#aA)"/>
+  <text x="560" y="228" text-anchor="end" class="f lbl" fill="#B45309">超时/5xx/409</text>
+
+  <path d="M 616 260 L 616 190" stroke="#2563EB" stroke-width="2" fill="none" marker-end="url(#aB)"/>
+  <text x="624" y="228" class="f lbl" fill="#1D4ED8">手动重试</text>
+
+  <path d="M 660 176 L 700 176 L 700 298 L 734 298" stroke="#DC2626" stroke-width="2" fill="none" marker-end="url(#aR)"/>
+  <text x="708" y="228" class="f lbl" fill="#B91C1C">401/403</text>
+
+  <path d="M 390 188 L 390 258" stroke="#475569" stroke-width="1.8" stroke-dasharray="4 3" fill="none" marker-end="url(#aS)"/>
+  <text x="398" y="228" class="f lbl">手动清除</text>
+
+  <path d="M 524 298 L 460 298" stroke="#475569" stroke-width="1.8" stroke-dasharray="4 3" fill="none" marker-end="url(#aS)"/>
+  <text x="492" y="292" text-anchor="middle" class="f lbl">手动清除</text>
+
+  <!-- Footer -->
+  <rect x="20" y="376" width="880" height="38" rx="8" fill="#FFFBEB" stroke="#F59E0B" stroke-width="1.4"/>
+  <text x="34" y="400" class="f ct" fill="#92400E">跨账号隔离红线 (S01)：</text>
+  <text x="184" y="400" class="f cs" fill="#78350F">甲断网入队后，乙登录完全不可见亦不可补传；甲重登重复补传按 (user_id, task_uuid) 幂等入库一次并清本地项。</text>
+</svg>
