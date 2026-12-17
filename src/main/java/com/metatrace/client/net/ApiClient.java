@@ -101,12 +101,14 @@ public final class ApiClient {
         clearSession();
     }
 
-    public void logout() {
+    public boolean logout() {
         try {
             if (accessToken != null) {
-                sendRaw("POST", "/api/v1/auth/logout", "{}", true);
+                return sendRaw("POST", "/api/v1/auth/logout", "{}", true).statusCode() == 200;
             }
+            return false;
         } catch (Exception ignored) {
+            return false;
         } finally {
             clearSession();
         }

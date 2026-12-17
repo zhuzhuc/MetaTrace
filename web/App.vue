@@ -1,12 +1,14 @@
 <script setup lang="ts">
-import { computed, onMounted, ref } from 'vue'
+import { computed, onMounted, ref, watch } from 'vue'
 import {
-  Layers, FolderOpen, LayoutDashboard, ListChecks, SlidersHorizontal, Users, ShieldCheck,
-  FileSearch, UserCircle, LogOut, ChevronRight, Server, CheckCircle2, AlertCircle
+  Menu, X, FolderOpen, LayoutDashboard, ListChecks, SlidersHorizontal, Users, ShieldCheck,
+  FileSearch, UserCircle, LogOut, CheckCircle2, AlertCircle
 } from 'lucide-vue-next'
 import { api, setAuthLostHandler } from './src/api/client'
 import type { UserProfile } from './src/types'
-import { roleClass } from './src/utils/format'
+import { vGlide } from './src/utils/glide'
+import ThemeButton from './src/components/ThemeButton.vue'
+import Brand from './src/components/Brand.vue'
 import Workspace from './src/components/Workspace.vue'
 import LoginView from './src/components/LoginView.vue'
 import DashboardView from './src/components/DashboardView.vue'
@@ -17,6 +19,8 @@ import RolesView from './src/components/RolesView.vue'
 import AuditView from './src/components/AuditView.vue'
 import ProfileView from './src/components/ProfileView.vue'
 
+const menuOpen = ref(false)
+const ruleTarget = ref<number>()
 const booting = ref(true)
 const user = ref<UserProfile | null>(null)
 const currentTab = ref('dashboard')
@@ -48,8 +52,8 @@ const navItems = computed<NavDef[]>(() => {
   }
   const perms = new Set(user.value.permissions)
   const defs: NavDef[] = [
-    { id: 'workspace', label: '文件工作台', icon: FolderOpen, group: '监测中心', perm: 'task:create' },
     { id: 'dashboard', label: '风险概览', icon: LayoutDashboard, group: '监测中心', perm: 'stats:read' },
+    { id: 'workspace', label: '文件工作台', icon: FolderOpen, group: '监测中心', perm: 'task:create' },
     { id: 'tasks', label: user.value.dataScope === 'SELF' ? '我的任务' : '清理记录', icon: ListChecks, group: '监测中心', perm: 'task:read' },
     { id: 'rules', label: '清理规则', icon: SlidersHorizontal, group: '策略管理', perm: 'rule:read' },
     { id: 'users', label: '用户管理', icon: Users, group: '系统管理', perm: 'user:manage' },
@@ -64,12 +68,16 @@ const navItems = computed<NavDef[]>(() => {
   })
 })
 
-const currentNavLabel = computed(() => navItems.value.find(n => n.id === currentTab.value)?.label || '首页')
+const menuToggle = ref<HTMLButtonElement>()
+function closeMenu() {
+  menuOpen.value = false
+  menuToggle.value?.focus()
+}
 
 function pickHomeTab(u: UserProfile) {
   if (u.mustChangePassword) return 'profile'
-  if (u.permissions.includes('task:create')) return 'workspace'
-  return u.homeRoute || 'dashboard'
+  const visible = navItems.value
+  return visible.find(n => n.id === u.homeRoute)?.id ?? visible[0].id
 }
 
 function onLoggedIn(u: UserProfile) {
@@ -77,40 +85,55 @@ function onLoggedIn(u: UserProfile) {
   currentTab.value = pickHomeTab(u)
 }
 
+watch(currentTab, () => {
+  menuOpen.value = false
+  window.scrollTo(0, 0)
+})
+
+function clearView() {
+  user.value = null
+  menuOpen.value = false
+  taskFilter.value = undefined
+  openTaskId.value = null
+  ruleTarget.value = undefined
+}
+
 async function doLogout() {
   try {
     await api.logout()
   } catch {
-    // ignore
+    clearView()
+    showToast('本地视图已关闭，未能确认服务端注销。请检查网络后重试。', false)
+    return
   }
-  user.value = null
-  taskFilter.value = undefined
-  openTaskId.value = null
+  clearView()
   showToast('已安全退出当前会话', true)
 }
 
 function handleNavigate(tab: string, filter?: Record<string, string>) {
+  menuOpen.value = false
+  if (!navItems.value.some(n => n.id === tab)) return
+  ruleTarget.value = undefined
   taskFilter.value = filter
   currentTab.value = tab
 }
 
-function handleOpenTask(id: number) {
+function handleOpenTask(id: number, filter?: Record<string, string>) {
+  handleNavigate('tasks', filter)
   openTaskId.value = id
-  currentTab.value = 'tasks'
 }
 
 onMounted(async () => {
   setAuthLostHandler(() => {
     if (user.value) {
-      user.value = null
+      clearView()
       showToast('登录会话已过期或被撤销，请重新登录', false)
     }
   })
   try {
     const restored = await api.restoreSession()
     if (restored) {
-      user.value = restored
-      currentTab.value = pickHomeTab(restored)
+      onLoggedIn(restored)
     }
   } finally {
     booting.value = false
@@ -119,69 +142,40 @@ onMounted(async () => {
 </script>
 
 <template>
-  <div v-if="booting" class="login-page">
-    <div style="text-align: center; color: var(--dim);">
-      <div class="login-logo"><Layers /></div>
-      <p>正在连接 MetaTrace 服务端...</p>
-    </div>
-  </div>
-
+  <div v-if="booting" class="splash" role="status"><Brand />正在连接服务…</div>
   <LoginView v-else-if="!user" @logged-in="onLoggedIn" />
 
-  <div v-else class="app-shell">
-    <aside class="sidebar">
-      <div class="brand">
-        <div class="brand-logo"><Layers /></div>
-        <div>
-          <div class="brand-name">MetaTrace</div>
-          <div class="brand-sub">净迹 · 元数据风险监测</div>
-        </div>
-      </div>
-
-      <nav style="flex: 1; overflow-y: auto;">
-        <template v-for="(item, idx) in navItems" :key="item.id">
-          <div v-if="idx === 0 || navItems[idx - 1].group !== item.group" class="nav-section">
-            {{ item.group }}
-          </div>
-          <button
-            class="nav-item"
-            :class="{ active: currentTab === item.id }"
-            @click="currentTab = item.id; taskFilter = undefined"
-          >
-            <component :is="item.icon" />
-            <span>{{ item.label }}</span>
-          </button>
-        </template>
-      </nav>
-
-      <div class="sidebar-footer">
-        <div class="user-card" @click="currentTab = 'profile'">
-          <div class="avatar">{{ user.displayName.slice(0, 1) }}</div>
-          <div class="user-meta">
-            <strong>{{ user.displayName }}</strong>
-            <span>{{ user.username }} · {{ user.roleName }}</span>
-          </div>
-        </div>
-        <button class="btn btn-sm" style="width: 100%; justify-content: center;" @click="doLogout">
-          <LogOut /> 退出登录
+  <div v-else class="app-shell" @keydown.esc="menuOpen && closeMenu()">
+    <header class="topbar">
+      <div class="topbar-inner">
+        <button ref="menuToggle" class="icon-button mobile-menu" aria-label="打开菜单" aria-controls="navigation"
+                :aria-expanded="menuOpen" @click="menuOpen = !menuOpen">
+          <X v-if="menuOpen" /><Menu v-else />
         </button>
+        <Brand />
+        <nav v-glide id="navigation" aria-label="主导航" class="glide" :class="{ expanded: menuOpen }">
+          <template v-for="(item, idx) in navItems" :key="item.id">
+            <span v-if="idx && navItems[idx - 1].group !== item.group" class="nav-divider" aria-hidden="true" />
+            <button class="nav-item" :class="{ active: currentTab === item.id }"
+                    :aria-current="currentTab === item.id ? 'page' : undefined" @click="handleNavigate(item.id)">
+              <component :is="item.icon" />
+              {{ item.label }}
+            </button>
+          </template>
+        </nav>
+        <div class="account">
+          <ThemeButton />
+          <button class="profile-chip" :title="user.displayName + ' · ' + user.roleName" @click="handleNavigate('profile')">
+            <span class="avatar">{{ user.displayName.slice(0, 1) }}</span>
+            <span>{{ user.displayName }}</span>
+          </button>
+          <button class="icon-button" aria-label="退出登录" title="退出登录" @click="doLogout"><LogOut /></button>
+        </div>
       </div>
-    </aside>
+    </header>
+    <button v-if="menuOpen" class="menu-shade" aria-label="收起菜单" @click="closeMenu" />
 
-    <main class="main-area">
-      <header class="topbar">
-        <div class="crumb">
-          <span>净迹管理平台</span>
-          <ChevronRight style="width: 14px; height: 14px;" />
-          <strong>{{ currentNavLabel }}</strong>
-        </div>
-        <div class="topbar-right">
-          <span>{{ user.displayName }}</span>
-          <span class="pill pill-blue">{{ user.roleName }}</span>
-        </div>
-      </header>
-
-      <div class="content">
+    <main class="content" :key="currentTab">
         <Workspace v-if="currentTab === 'workspace' && user.permissions.includes('task:create') && !user.mustChangePassword" />
         <DashboardView
           v-else-if="currentTab === 'dashboard'"
@@ -198,6 +192,7 @@ onMounted(async () => {
         />
         <RulesView
           v-else-if="currentTab === 'rules'"
+          :initial-version="ruleTarget"
           :user="user"
           @toast="showToast"
         />
@@ -211,22 +206,23 @@ onMounted(async () => {
           v-else-if="currentTab === 'audit'"
           @toast="showToast"
           @jump-task="handleOpenTask"
-          @jump-rules="currentTab = 'rules'"
+          @jump-rules="version => { handleNavigate('rules'); ruleTarget = version }"
         />
         <ProfileView
           v-else-if="currentTab === 'profile'"
           :user="user"
           @updated="u => (user = u)"
-          @password-changed="user = null"
+          @password-changed="clearView"
           @toast="showToast"
         />
-      </div>
     </main>
   </div>
 
-  <div v-if="toast" class="toast" :class="toast.ok ? 'ok' : 'err'">
+  <Transition name="notice">
+  <div v-if="toast" role="status" class="toast" :class="toast.ok ? 'ok' : 'err'">
     <CheckCircle2 v-if="toast.ok" />
     <AlertCircle v-else />
     <span>{{ toast.msg }}</span>
   </div>
+  </Transition>
 </template>

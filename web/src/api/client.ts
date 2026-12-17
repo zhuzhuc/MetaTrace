@@ -24,6 +24,9 @@ export class ApiError extends Error {
   }
 }
 
+interface TimeFilter { from?: string; to?: string }
+interface AuditFilters extends TimeFilter { category?: string; actor?: string; action?: string; outcome?: string }
+
 const STORAGE_SERVER_KEY = 'metatrace_server_url'
 
 function detectDefaultBase(): string {
@@ -82,6 +85,7 @@ async function tryRefresh(): Promise<boolean> {
     try {
       const res = await fetch(buildUrl('/auth/refresh'), {
         method: 'POST',
+        signal: AbortSignal.timeout(12000),
         credentials: 'include',
         headers: {
           'Content-Type': 'application/json',
@@ -129,18 +133,21 @@ async function request<T>(
   let res: Response
   try {
     res = await fetch(buildUrl(path, options.params), {
+      signal: AbortSignal.timeout(15000),
       method: options.method || 'GET',
       credentials: 'include',
       headers,
       body: options.body !== undefined ? JSON.stringify(options.body) : undefined,
     })
-  } catch {
-    throw new ApiError(0, 'NETWORK_ERROR', '无法连接到 MetaTrace 后端服务，请确认 Spring Boot 服务已启动')
+  } catch (e) {
+    if (e instanceof DOMException && e.name === 'TimeoutError') {
+      throw new ApiError(0, 'TIMEOUT', '请求超时，请检查网络后重试')
+    }
+    throw new ApiError(0, 'NETWORK_ERROR', '无法连接到服务，请检查网络和服务地址')
   }
 
-  if (res.status === 401 && !options.skipAuth && !options.retried) {
-    const refreshed = await tryRefresh()
-    if (refreshed) {
+  if (res.status === 401 && !options.skipAuth) {
+    if (!options.retried && await tryRefresh()) {
       return request<T>(path, { ...options, retried: true })
     }
     accessToken = null
@@ -149,7 +156,7 @@ async function request<T>(
 
   if (!res.ok) {
     let code = 'HTTP_' + res.status
-    let msg = `请求失败 (${res.status})`
+    let msg = res.status === 403 ? '当前账号无权查看，请联系管理员' : `请求失败 (${res.status})`
     try {
       const err = await res.json()
       if (err?.code) code = err.code
@@ -216,9 +223,10 @@ export const api = {
   },
 
   // Stats & Tasks
-  stats: (days: number) => request<StatsResponse>('/stats', { params: { days } }),
+  stats: (range: TimeFilter) => request<StatsResponse>('/stats', { params: { ...range } }),
 
-  tasks: (params: {
+  tasks: (params: TimeFilter & {
+    metric?: string
     q?: string
     username?: string
     format?: string
@@ -227,7 +235,7 @@ export const api = {
     ruleVersion?: number | ''
     page?: number
     size?: number
-  }) => request<PageResponse<TaskListItem>>('/tasks', { params }),
+  }) => request<PageResponse<TaskListItem>>('/tasks', { params: { ...params } }),
 
   taskDetail: (id: number) => request<TaskDetail>(`/tasks/${id}`),
 
@@ -276,16 +284,10 @@ export const api = {
   roles: () => request<RoleItem[]>('/roles'),
 
   // Audit
-  auditEvents: (params: {
-    category?: string
-    actor?: string
-    action?: string
-    outcome?: string
-    page?: number
-    size?: number
-  }) => request<PageResponse<AuditEvent>>('/audit/events', { params }),
+  auditEvents: (params: AuditFilters & { taskId?: number; page?: number; size?: number }) =>
+    request<PageResponse<AuditEvent>>('/audit/events', { params: { ...params } }),
 
-  exportAuditCsv: (filters: { category?: string; actor?: string; action?: string; outcome?: string }) =>
+  exportAuditCsv: (filters: AuditFilters) =>
     request<string>('/audit/exports', {
       method: 'POST',
       body: {
@@ -293,6 +295,8 @@ export const api = {
         actor: filters.actor || null,
         action: filters.action || null,
         outcome: filters.outcome || null,
+        from: filters.from,
+        to: filters.to,
       },
       rawText: true,
     }),

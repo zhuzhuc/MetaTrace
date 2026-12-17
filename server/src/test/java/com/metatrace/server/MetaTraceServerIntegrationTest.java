@@ -44,6 +44,60 @@ class MetaTraceServerIntegrationTest {
     }
 
     @Test
+    void s03PartialCleanupAndUnreadableFileUseDistinctDenominators() throws Exception {
+        String auth = "Bearer " + login("alice", "Meta@123456", "DESKTOP").get("accessToken").asText();
+        Instant at = Instant.parse("2024-02-11T03:00:00Z");
+        mvc.perform(post("/api/v1/tasks").header("Authorization", auth).contentType(MediaType.APPLICATION_JSON)
+                .content(om.writeValueAsString(Map.of(
+                    "taskUuid", UUID.randomUUID().toString(), "ruleVersionNumber", 1,
+                    "startedAt", at.minusSeconds(10), "completedAt", at,
+                    "summaryItems", List.of(
+                        group("SCANNED", "PARTIAL", "HIGH", "MEDIUM"),
+                        group("SCANNED", "CLEANED", "MEDIUM", "NONE"),
+                        group("SCANNED", "UNTOUCHED", "HIGH", "HIGH"),
+                        group("SCANNED", "NO_HIT", "NONE", "NONE"),
+                        group("FAILED", "FAILED", "NONE", "NONE")
+                    )
+                )))).andExpect(status().isCreated());
+        mvc.perform(get("/api/v1/stats").header("Authorization", auth)
+                .param("from", at.minusSeconds(1).toString()).param("to", at.toString()))
+            .andExpect(status().isOk()).andExpect(jsonPath("$.scannedFiles").value(4))
+            .andExpect(jsonPath("$.hitFiles").value(3)).andExpect(jsonPath("$.highRiskBefore").value(2))
+            .andExpect(jsonPath("$.highRiskAfter").value(1)).andExpect(jsonPath("$.cleanRate").value(33.3))
+            .andExpect(jsonPath("$.failedFiles").value(1));
+    }
+
+    private Map<String, Object> group(String detect, String outcome, String before, String after) {
+        return Map.of("fileFormat", "DOCX", "detectStatus", detect, "cleanOutcome", outcome,
+            "riskBefore", before, "riskAfter", after, "fileCount", 1);
+    }
+
+    @Test
+    void overviewDrillDownUsesResidualCountsDateAndUserScope() throws Exception {
+        String admin = "Bearer " + login("admin", "Admin@123456", "WEB").get("accessToken").asText();
+        String alice = "Bearer " + login("alice", "Meta@123456", "WEB").get("accessToken").asText();
+        // Seeded Bob has residual high risk; Alice has a partial task with only LOW residual risk.
+        mvc.perform(get("/api/v1/tasks").param("q", "seed-").param("metric", "HIGH_AFTER")
+                .header("Authorization", admin))
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$.total").value(1))
+            .andExpect(jsonPath("$.items[0].taskUuid").value("seed-bob-001"));
+        mvc.perform(get("/api/v1/tasks").param("q", "seed-").param("metric", "HIGH_AFTER")
+                .header("Authorization", alice))
+            .andExpect(status().isOk()).andExpect(jsonPath("$.total").value(0));
+        mvc.perform(get("/api/v1/tasks").param("metric", "HIGH_AFTER")
+                .param("to", "2000-01-01T00:00:00Z").header("Authorization", admin))
+            .andExpect(status().isOk()).andExpect(jsonPath("$.total").value(0));
+        mvc.perform(get("/api/v1/stats").param("from", "2025-01-01T16:00:00Z")
+                .param("to", "2025-01-02T15:59:59Z").header("Authorization", admin))
+            .andExpect(status().isOk()).andExpect(jsonPath("$.trend.length()").value(1))
+            .andExpect(jsonPath("$.trend[0].date").value("01/02"));
+        mvc.perform(get("/api/v1/stats").param("from", "2025-01-02T00:00:00Z")
+                .param("to", "2025-01-01T00:00:00Z").header("Authorization", admin))
+            .andExpect(status().isBadRequest());
+    }
+
+    @Test
     void p01_p02_p03_authLockoutRefreshRotationAndMustChangePassword() throws Exception {
         JsonNode adminAuth = login("admin", "Admin@123456", "DESKTOP");
         String adminToken = adminAuth.get("accessToken").asText();
@@ -160,6 +214,14 @@ class MetaTraceServerIntegrationTest {
             .andExpect(status().isCreated())
             .andReturn();
         long bobTaskId = om.readTree(bobSubmit.getResponse().getContentAsString()).get("summary").get("id").asLong();
+
+        mvc.perform(get("/api/v1/audit/events").param("taskId", String.valueOf(bobTaskId))
+                .header("Authorization", "Bearer " + auditorToken))
+            .andExpect(status().isOk()).andExpect(jsonPath("$.total").value(1))
+            .andExpect(jsonPath("$.items[0].action").value("TASK_SUBMITTED"));
+        mvc.perform(get("/api/v1/audit/events").param("taskId", String.valueOf(bobTaskId))
+                .header("Authorization", "Bearer " + adminToken))
+            .andExpect(status().isForbidden());
 
         // P04: Alice accessing Bob's task -> 404; Alice filtering by bob -> 403; Alice exporting audit -> 403
         mvc.perform(get("/api/v1/tasks/" + bobTaskId).header("Authorization", "Bearer " + aliceToken))

@@ -16,6 +16,7 @@ public interface AuditEventRepository extends JpaRepository<AuditEvent, Long> {
           AND (:actor IS NULL OR LOWER(e.actorUsername) LIKE LOWER(CONCAT('%', :actor, '%')))
           AND (:action IS NULL OR e.action = :action)
           AND (:outcome IS NULL OR e.outcome = :outcome)
+          AND (:taskId IS NULL OR (e.action = 'TASK_SUBMITTED' AND e.targetType = 'TASK' AND e.targetId = :taskId))
           AND (:from IS NULL OR e.createdAt >= :from)
           AND (:to IS NULL OR e.createdAt <= :to)
         ORDER BY e.createdAt DESC, e.id DESC
@@ -25,6 +26,7 @@ public interface AuditEventRepository extends JpaRepository<AuditEvent, Long> {
         @Param("actor") String actor,
         @Param("action") String action,
         @Param("outcome") String outcome,
+        @Param("taskId") String taskId,
         @Param("from") Instant from,
         @Param("to") Instant to,
         Pageable pageable

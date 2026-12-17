@@ -77,6 +77,9 @@ public class TaskService {
         return new SubmitResult(toDetail(task), true);
     }
 
+    // Match a contributing file group, not just the dominant status of a mixed task.
+    public enum Metric { SCANNED, HIGH_BEFORE, HIGH_AFTER, HIT }
+
     public record SubmitResult(TaskDetailDto detail, boolean created) {}
 
     @Transactional(readOnly = true)
@@ -85,6 +88,7 @@ public class TaskService {
         String filterUsername,
         String q,
         String format,
+        String metric,
         String risk,
         String status,
         Integer ruleVersion,
@@ -109,6 +113,7 @@ public class TaskService {
             blankToNull(filterUsername),
             blankToNull(q),
             blankToNull(format),
+            metric,
             blankToNull(risk),
             blankToNull(status),
             ruleVersion,
@@ -142,8 +147,13 @@ public class TaskService {
         Instant now = Instant.now();
         int rangeDays = days != null && days > 0 ? Math.min(days, 365) : 7;
         Instant effectiveTo = to != null ? to : now;
-        Instant effectiveFrom = from != null ? from : LocalDate.now(BJ_ZONE).minusDays(rangeDays - 1L).atStartOfDay(BJ_ZONE).toInstant();
+        Instant effectiveFrom = from != null ? from : effectiveTo.atZone(BJ_ZONE).toLocalDate().minusDays(rangeDays - 1L).atStartOfDay(BJ_ZONE).toInstant();
 
+        LocalDate startDay = effectiveFrom.atZone(BJ_ZONE).toLocalDate();
+        LocalDate endDay = effectiveTo.atZone(BJ_ZONE).toLocalDate();
+        if (effectiveTo.isBefore(effectiveFrom) || endDay.isAfter(startDay.plusDays(364))) {
+            throw new ApiException(HttpStatus.BAD_REQUEST, "INVALID_DATE_RANGE", "统计区间需为 1 至 365 天");
+        }
         Long scopedUserId = actor.isGlobalScope() ? null : actor.userId();
         List<TaskRecord> tasks = taskRepo.findForStats(scopedUserId, effectiveFrom, effectiveTo);
 
@@ -151,8 +161,6 @@ public class TaskService {
         int hBefore = 0, mBefore = 0, lBefore = 0, hAfter = 0, mAfter = 0, lAfter = 0;
 
         Map<LocalDate, int[]> daily = new LinkedHashMap<>();
-        LocalDate startDay = effectiveFrom.atZone(BJ_ZONE).toLocalDate();
-        LocalDate endDay = effectiveTo.atZone(BJ_ZONE).toLocalDate();
         for (LocalDate d = startDay; !d.isAfter(endDay); d = d.plusDays(1)) {
             daily.put(d, new int[4]); // scanned, hit, cleaned, residualHigh
         }
@@ -211,11 +219,11 @@ public class TaskService {
 
     @Transactional(readOnly = true)
     public PageResponse<AuditEventDto> listAuditEvents(
-        String category, String actor, String action, String outcome, Instant from, Instant to, int page, int size
+        String category, String actor, String action, String outcome, Long taskId, Instant from, Instant to, int page, int size
     ) {
         Page<AuditEvent> p = auditRepo.search(
             blankToNull(category), blankToNull(actor), blankToNull(action), blankToNull(outcome),
-            from, to, PageRequest.of(Math.max(0, page), Math.min(100, Math.max(1, size)))
+            taskId == null ? null : taskId.toString(), from, to, PageRequest.of(Math.max(0, page), Math.min(100, Math.max(1, size)))
         );
         return new PageResponse<>(
             p.getContent().stream().map(this::toAuditDto).toList(),
@@ -252,12 +260,13 @@ public class TaskService {
         }
 
         String filterSummary = String.format(
-            "导出审计日志 %d 条 (分类=%s, 操作者=%s, 动作=%s, 结果=%s)",
+            "导出审计日志 %d 条 (分类=%s, 操作者=%s, 动作=%s, 结果=%s, 开始=%s, 结束=%s)",
             events.size(),
             Objects.toString(req.category(), "全部"),
             Objects.toString(req.actor(), "全部"),
             Objects.toString(req.action(), "全部"),
-            Objects.toString(req.outcome(), "全部")
+            Objects.toString(req.outcome(), "全部"),
+            Objects.toString(req.from(), "不限"), Objects.toString(req.to(), "不限")
         );
         auditService.recordInTx("OPERATION", auditor, "AUDIT_EXPORTED", "AUDIT", String.valueOf(events.size()), "SUCCESS", filterSummary);
         return csv.toString();
@@ -329,7 +338,7 @@ public class TaskService {
             String ds = g.detectStatus().toUpperCase();
             String co = g.cleanOutcome().toUpperCase();
             String rb = g.riskBefore().toUpperCase();
-            String ra = g.riskAfter().toUpperCase();
+            String ra = ("UNTOUCHED".equals(co) || "FAILED".equals(co)) ? rb : g.riskAfter().toUpperCase();
             int c = g.fileCount();
 
             formatsSeen.add(fmt);

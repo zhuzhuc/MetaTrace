@@ -34,6 +34,7 @@ public class TaskController {
         @RequestParam(required = false) String username,
         @RequestParam(required = false) String q,
         @RequestParam(required = false) String format,
+        @RequestParam(required = false) TaskService.Metric metric,
         @RequestParam(required = false) String risk,
         @RequestParam(required = false) String status,
         @RequestParam(required = false) Integer ruleVersion,
@@ -43,7 +44,7 @@ public class TaskController {
         @RequestParam(defaultValue = "20") int size
     ) {
         AuthPrincipal actor = guard.requirePermission("task:read", "TASK", "list");
-        return taskService.listTasks(actor, username, q, format, risk, status, ruleVersion, from, to, page, size);
+        return taskService.listTasks(actor, username, q, format, metric == null ? null : metric.name(), risk, status, ruleVersion, from, to, page, size);
     }
 
     @GetMapping("/tasks/{id}")

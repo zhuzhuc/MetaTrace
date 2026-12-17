@@ -5,7 +5,7 @@ import { api, ApiError } from '../api/client'
 import type { RuleFieldItem, RuleVersion, UserProfile } from '../types'
 import { formatTime, riskClass, riskLabel } from '../utils/format'
 
-const props = defineProps<{ user: UserProfile }>()
+const props = defineProps<{ user: UserProfile; initialVersion?: number }>()
 const emit = defineEmits<{ (e: 'toast', msg: string, ok?: boolean): void }>()
 
 const canPublish = computed(() => props.user.permissions.includes('rule:publish'))
@@ -49,11 +49,13 @@ async function load() {
   loading.value = true
   error.value = ''
   try {
-    const list = await api.ruleVersions()
+    const list = props.user.roleCode === 'USER' ? [await api.activeRule()] : await api.ruleVersions()
     versions.value = list
     const act = list.find(v => v.active) || list[0] || null
     activeVersion.value = act
-    viewingVersion.value = act
+    const linked = list.find(v => v.versionNumber === props.initialVersion)
+    viewingVersion.value = linked ?? act
+    if (props.initialVersion && !linked) error.value = '找不到该历史版本，已显示当前生效版本。'
     if (act) draftItems.value = clone(act.items)
   } catch (e) {
     error.value = e instanceof ApiError ? e.message : '加载清理规则失败'
@@ -75,7 +77,7 @@ async function confirmPublish() {
     const published = await api.publishRuleDraft(draft.id, publishReason.value.trim())
     showPublishModal.value = false
     publishReason.value = ''
-    emit('toast', `规则版本 v${published.versionNumber} 已发布并实时同步至桌面端！`, true)
+    emit('toast', `规则版本 v${published.versionNumber} 已发布，桌面端可同步新版本。`, true)
     await load()
   } catch (e) {
     error.value = e instanceof ApiError ? e.message : '发布规则失败'
@@ -110,8 +112,8 @@ onMounted(load)
       <div>
         <h1>清理规则与版本管理</h1>
         <p class="page-sub">
-          <template v-if="canPublish">修改草稿并发布后，桌面端新任务将自动拉取最新生效版本，历史版本不可改写且支持回滚。</template>
-          <template v-else>当前为只读视图，展示与桌面客户端实时同步的清理规则配置。</template>
+          <template v-if="canPublish">修改草稿并发布后，桌面端可同步新版本。回滚会创建新版本，不会改写历史。</template>
+          <template v-else>只读视图 · 查看规则适用格式、风险等级和默认清理项。</template>
         </p>
       </div>
       <div class="head-actions">
@@ -130,7 +132,7 @@ onMounted(load)
       <span>{{ error }}</span>
     </div>
 
-    <div style="display: grid; grid-template-columns: 1fr 310px; gap: 18px; align-items: start;">
+    <div :class="{ 'rules-grid': props.user.roleCode !== 'USER' }">
       <div class="card card-table">
         <div class="card-head">
           <div style="display: flex; align-items: center; gap: 10px;">
@@ -169,13 +171,13 @@ onMounted(load)
                   <strong>{{ r.fieldLabel }}</strong>
                   <div class="mono" style="font-size: 11px; color: var(--dim);">{{ r.fieldKey }}</div>
                 </td>
-                <td>
-                  <span v-for="fmt in r.formats.split(',')" :key="fmt" class="pill pill-muted" style="margin-right: 4px;">{{ fmt }}</span>
+                <td style="white-space:normal; min-width:140px">
+                  <span v-for="fmt in r.formats.split(',')" :key="fmt" class="pill pill-muted" style="margin: 2px;">{{ fmt }}</span>
                 </td>
                 <td>
                   <select
                     v-if="canPublish && viewingVersion?.active"
-                    v-model="r.riskLevel"
+                    v-model="r.riskLevel" :aria-label="r.fieldLabel + '风险等级'"
                     class="select"
                     style="padding: 5px 10px; font-size: 12.5px;"
                     :disabled="!r.enabled"
@@ -190,7 +192,7 @@ onMounted(load)
                   <input
                     v-if="canPublish && viewingVersion?.active"
                     type="checkbox"
-                    v-model="r.defaultClean"
+                    v-model="r.defaultClean" :aria-label="'默认清理' + r.fieldLabel"
                     :disabled="!r.enabled"
                     style="width: 17px; height: 17px; accent-color: var(--accent);"
                   />
@@ -202,7 +204,7 @@ onMounted(load)
                   <button
                     v-if="canPublish && viewingVersion?.active"
                     type="button"
-                    class="switch"
+                    class="switch" role="switch" :aria-checked="r.enabled" :aria-label="'启用' + r.fieldLabel"
                     :class="{ on: r.enabled }"
                     @click="r.enabled = !r.enabled; if (!r.enabled) r.defaultClean = false"
                   />
@@ -217,7 +219,7 @@ onMounted(load)
       </div>
 
       <!-- Version History Sidebar -->
-      <div class="card">
+      <div v-if="props.user.roleCode !== 'USER'" class="card">
         <div style="display: flex; align-items: center; gap: 8px; margin-bottom: 14px;">
           <History style="color: var(--accent);" />
           <h2 style="margin: 0; font-size: 15px;">规则版本历史</h2>
@@ -226,10 +228,11 @@ onMounted(load)
           <div
             v-for="v in versions"
             :key="v.id"
-            style="padding: 12px; border-radius: 11px; border: 1px solid; cursor: pointer; transition: 0.15s;"
+            tabindex="0" @keydown.enter.self="viewingVersion = v"
+            style="padding: 12px; border-radius: 11px; border: 1px solid; cursor: pointer; overflow-wrap:anywhere;"
             :style="{
               borderColor: viewingVersion?.id === v.id ? 'var(--accent)' : 'var(--line)',
-              background: viewingVersion?.id === v.id ? 'rgba(149,169,255,0.09)' : '#f6f7f8'
+              background: viewingVersion?.id === v.id ? 'var(--blue-bg)' : 'var(--subtle)'
             }"
             @click="viewingVersion = v"
           >
@@ -256,7 +259,7 @@ onMounted(load)
       <div class="modal-box">
         <div class="modal-head">
           <h3>发布新规则版本</h3>
-          <button class="btn btn-ghost btn-sm" @click="showPublishModal = false"><X /></button>
+          <button aria-label="关闭" class="btn btn-ghost btn-sm" @click="showPublishModal = false"><X /></button>
         </div>
         <div class="alert alert-info">
           <div>
@@ -268,8 +271,9 @@ onMounted(load)
         </div>
         <div class="form-group">
           <label class="field-label">发布理由（必填，将记入不可变审计日志）</label>
-          <textarea v-model="publishReason" class="textarea" placeholder="例如：根据外发安全合规要求，将文档作者字段提升为高风险" />
+          <textarea maxlength="300" v-model="publishReason" class="textarea" placeholder="例如：根据外发安全合规要求，将文档作者字段提升为高风险" />
         </div>
+        <div v-if="error" class="alert alert-error" role="alert">{{ error }}</div>
         <div class="modal-foot">
           <button class="btn" @click="showPublishModal = false">取消</button>
           <button class="btn btn-primary" :disabled="!publishReason.trim() || publishing" @click="confirmPublish">
@@ -291,8 +295,9 @@ onMounted(load)
         </p>
         <div class="form-group">
           <label class="field-label">回滚理由（必填）</label>
-          <textarea v-model="rollbackReason" class="textarea" placeholder="请说明执行回滚的原因" />
+          <textarea maxlength="300" v-model="rollbackReason" class="textarea" placeholder="请说明执行回滚的原因" />
         </div>
+        <div v-if="error" class="alert alert-error" role="alert">{{ error }}</div>
         <div class="modal-foot">
           <button class="btn" @click="rollbackTarget = null">取消</button>
           <button class="btn btn-primary" :disabled="!rollbackReason.trim() || publishing" @click="confirmRollback">

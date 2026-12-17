@@ -46,7 +46,7 @@ onMounted(load)
   <div>
     <div class="page-head">
       <div>
-        <h1>角色与 RBAC 权限矩阵</h1>
+        <h1>角色权限矩阵</h1>
         <p class="page-sub">系统采用单角色三权分立模型：普通用户、管理员、审计员职责隔离，权限点由服务端统一校验。</p>
       </div>
       <button class="btn" :disabled="loading" @click="load"><RefreshCw /> 刷新</button>
@@ -54,7 +54,7 @@ onMounted(load)
 
     <div v-if="error" class="alert alert-error"><AlertCircle /><span>{{ error }}</span></div>
 
-    <div style="display: grid; grid-template-columns: repeat(3, 1fr); gap: 16px; margin-bottom: 18px;">
+    <div class="role-grid">
       <div v-for="r in roles" :key="r.id" class="card">
         <div style="display: flex; align-items: center; justify-content: space-between; margin-bottom: 10px;">
           <span class="pill" :class="roleClass(r.code)"><ShieldCheck /> {{ r.name }}</span>
@@ -93,7 +93,7 @@ onMounted(load)
               </td>
               <td v-for="r in roles" :key="r.code" style="text-align: center;">
                 <span v-if="hasPerm(r, p.code)" class="pill pill-green"><Check /> 允许</span>
-                <span v-else style="color: #4d5873;"><Minus /></span>
+                <span v-else style="color: var(--dim);"><Minus /></span>
               </td>
             </tr>
           </tbody>

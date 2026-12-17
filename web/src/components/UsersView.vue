@@ -314,17 +314,17 @@ onUnmounted(() => window.removeEventListener('keydown', onKeydown))
       <div class="modal-box">
         <div class="modal-head">
           <h3>创建新账号</h3>
-          <button class="btn btn-ghost btn-sm" @click="showCreate = false"><X /></button>
+          <button aria-label="关闭" class="btn btn-ghost btn-sm" @click="showCreate = false"><X /></button>
         </div>
         <form @submit.prevent="submitCreate">
           <div class="form-row">
             <div class="form-group">
               <label class="field-label">用户名（唯一，不可复用）*</label>
-              <input v-model="form.username" class="input" style="width: 100%;" placeholder="如 zhangsan" required />
+              <input v-model.trim="form.username" minlength="3" maxlength="32" pattern="[a-zA-Z0-9._\-]{3,32}" title="3～32 位字母、数字或 . _ -" class="input" style="width: 100%;" placeholder="如 zhangsan" required />
             </div>
             <div class="form-group">
               <label class="field-label">显示姓名 *</label>
-              <input v-model="form.displayName" class="input" style="width: 100%;" placeholder="如 张三" required />
+              <input v-model="form.displayName" maxlength="64" class="input" style="width: 100%;" placeholder="如 张三" required />
             </div>
           </div>
           <div class="form-row">
@@ -338,18 +338,19 @@ onUnmounted(() => window.removeEventListener('keydown', onKeydown))
             </div>
             <div class="form-group">
               <label class="field-label">所属部门</label>
-              <input v-model="form.department" class="input" style="width: 100%;" placeholder="如 研发部" />
+              <input v-model="form.department" maxlength="64" class="input" style="width: 100%;" placeholder="如 研发部" />
             </div>
           </div>
           <div class="form-group">
             <label class="field-label">工作邮箱</label>
-            <input v-model="form.email" class="input" style="width: 100%;" placeholder="name@company.com" />
+            <input v-model="form.email" maxlength="128" class="input" style="width: 100%;" placeholder="name@company.com" />
           </div>
           <div class="form-group">
             <label class="field-label">开通原因（必填，记入操作审计）*</label>
-            <textarea v-model="form.reason" class="textarea" placeholder="例如：研发部新员工入职申请账号" required />
+            <textarea maxlength="300" v-model="form.reason" class="textarea" placeholder="例如：研发部新员工入职申请账号" required />
           </div>
-          <div class="modal-foot">
+          <div v-if="error" class="alert alert-error" role="alert">{{ error }}</div>
+        <div class="modal-foot">
             <button type="button" class="btn" @click="showCreate = false">取消</button>
             <button type="submit" class="btn btn-primary" :disabled="submitting">
               {{ submitting ? '正在创建...' : '创建并生成初始密码' }}
@@ -384,8 +385,9 @@ onUnmounted(() => window.removeEventListener('keydown', onKeydown))
         </div>
         <div class="form-group">
           <label class="field-label">操作理由（必填，写入不可变审计日志）*</label>
-          <textarea v-model="actionReason" class="textarea" placeholder="请输入本次管理操作的审核理由" />
+          <textarea maxlength="300" v-model="actionReason" class="textarea" placeholder="请输入本次管理操作的审核理由" />
         </div>
+        <div v-if="error" class="alert alert-error" role="alert">{{ error }}</div>
         <div class="modal-foot">
           <button class="btn" @click="actionModal = null">取消</button>
           <button
@@ -421,6 +423,7 @@ onUnmounted(() => window.removeEventListener('keydown', onKeydown))
         <div style="font-size: 12px; color: var(--dim);">
           失效时间：{{ formatTime(credResult.expiresAt) }}（关闭此弹窗后无法再次查看明文密码）
         </div>
+        <div v-if="error" class="alert alert-error" role="alert">{{ error }}</div>
         <div class="modal-foot">
           <button class="btn btn-primary" @click="credResult = null">我已安全保存，关闭窗口</button>
         </div>

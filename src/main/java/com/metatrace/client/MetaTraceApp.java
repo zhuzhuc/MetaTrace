@@ -5,7 +5,14 @@ import com.metatrace.client.model.ClientModels.*;
 import static com.metatrace.client.model.ClientModels.*;
 import com.metatrace.client.net.ApiClient;
 import com.metatrace.client.net.LocalStore;
+import javafx.animation.Interpolator;
+import javafx.animation.KeyFrame;
+import javafx.animation.KeyValue;
+import javafx.animation.ScaleTransition;
+import javafx.animation.Timeline;
 import javafx.application.Application;
+import javafx.css.PseudoClass;
+import javafx.util.Duration;
 import javafx.application.Platform;
 import javafx.concurrent.Task;
 import javafx.geometry.Insets;
@@ -33,6 +40,10 @@ import java.util.*;
 import java.util.concurrent.atomic.AtomicBoolean;
 
 public class MetaTraceApp extends Application {
+
+    private static final boolean REDUCE_MOTION = Boolean.getBoolean("metatrace.reduceMotion");
+    private static final Interpolator EASE = Interpolator.SPLINE(.2, .75, .22, 1);
+    private static final PseudoClass DROP_TARGET = PseudoClass.getPseudoClass("drop-target");
 
     private static final class QueueItem {
         final String id = UUID.randomUUID().toString();
@@ -94,7 +105,10 @@ public class MetaTraceApp extends Application {
     // Left column
     private TextField searchField;
     private ComboBox<String> riskFilter;
+    private ComboBox<String> formatFilter;
+    private ComboBox<String> statusFilter;
     private VBox queueRows;
+    private VBox leftCol;
     private Label queueSummaryLabel;
 
     // Center column
@@ -133,9 +147,21 @@ public class MetaTraceApp extends Application {
         scene.getStylesheets().add(Objects.requireNonNull(getClass().getResource("/theme.css")).toExternalForm());
 
         stage.setScene(scene);
+        var iconSettings = new javafx.scene.SnapshotParameters();
+        iconSettings.setFill(Color.TRANSPARENT);
+        iconSettings.setTransform(javafx.scene.transform.Transform.scale(3, 3));
+        iconSettings.setViewport(new javafx.geometry.Rectangle2D(0, 0, 120, 120));
+        stage.getIcons().add(brandMark().snapshot(iconSettings, null));
         stage.setMinWidth(1080);
         stage.setMinHeight(720);
-        stage.setTitle("净迹 MetaTrace · 文件元数据清理与风险监测客户端");
+        stage.setTitle("MetaTrace · 文件元数据清理与风险监测客户端");
+        stage.setOnCloseRequest(e -> {
+            if (!busy) return;
+            e.consume();
+            if (dialog("任务正在进行", "是否取消后续文件？请在当前文件处理结束后再退出。", true)) {
+                cancelRequested.set(true);
+            }
+        });
         refreshAll();
         stage.show();
 
@@ -143,10 +169,19 @@ public class MetaTraceApp extends Application {
         Platform.runLater(this::showLoginDialog);
     }
 
+    // Geometry matches web/src/assets/metatrace.svg, rendered natively at display scale.
+    private Group brandMark() {
+        return new Group(
+            svg("M1 34 8 8Q9 4 13 5L21 21 17 31 11 19 7 34Z", "#2754df"),
+            svg("M13 5 21 21 17 31 11 19Z", "#1539ac"),
+            svg("M13 23 17 31 29 16 33 34H40L34 11Q33 7 29 8L17 23 14 17Z", "#3979ff"),
+            svg("M21 0Q22 6 28 7 22 8 21 14 20 8 14 7 20 6 21 0Z", "#00bcae")
+        );
+    }
+
     private HBox buildTopBar() {
-        SVGPath mark = svg("M1 7 L16 0 L31 7 L16 15 Z M1 13 L16 21 L31 13 V19 L16 27 L1 19 Z", "#3858ce");
         Label brand = lbl("MetaTrace", "brand");
-        Label zh = lbl("净迹桌面端", "muted");
+        Label zh = lbl("桌面端", "muted");
 
         rulePill = lbl("规则 v1 (本机)", "pill");
         rulePill.getStyleClass().add("pill-blue");
@@ -165,7 +200,7 @@ public class MetaTraceApp extends Application {
         authBtn = btn("登录平台", "primary", this::handleAuthButton);
         authBtn.getStyleClass().add("btn-sm");
 
-        HBox bar = hbox(10, mark, brand, zh, spacer(), rulePill, refreshRuleBtn, syncQueueBtn, openWebBtn, accountPill, authBtn);
+        HBox bar = hbox(10, brand, zh, spacer(), rulePill, refreshRuleBtn, syncQueueBtn, openWebBtn, accountPill, authBtn);
         bar.getStyleClass().add("topbar");
         return bar;
     }
@@ -181,14 +216,14 @@ public class MetaTraceApp extends Application {
         actions.setAlignment(Pos.CENTER);
 
         VBox zone = new VBox(14,
-            welcomeArtwork(),
             lbl("将文档或照片拖放到此处", "heading"),
-            lbl("支持 Office、PDF 和 JPEG。清理后另存为副本，保留原件。", "soft"),
+            lbl("批量检查隐藏信息，复检通过后另存副本。原件保持不变。", "soft"),
+            lbl("DOCX  ·  XLSX  ·  PPTX  ·  PDF  ·  JPEG      /      单个文件 ≤ 100 MB", "muted"),
             actions,
             loadDemo
         );
         zone.setAlignment(Pos.CENTER);
-        zone.setMaxSize(760, 480);
+        zone.setMaxSize(740, 360);
         zone.getStyleClass().add("zone");
 
         StackPane wrap = new StackPane(zone);
@@ -209,14 +244,24 @@ public class MetaTraceApp extends Application {
 
         searchField = new TextField();
         searchField.setPromptText("搜索文件名...");
-        searchField.textProperty().addListener((o, a, b) -> refreshQueueList());
+        searchField.textProperty().addListener((o, a, b) -> refreshAll());
         HBox.setHgrow(searchField, Priority.ALWAYS);
 
         riskFilter = new ComboBox<>();
         riskFilter.getItems().addAll("全部风险", "高风险", "中风险", "低风险", "未命中", "待检测");
         riskFilter.getSelectionModel().selectFirst();
         riskFilter.setPrefWidth(104);
-        riskFilter.setOnAction(e -> refreshQueueList());
+        formatFilter = new ComboBox<>();
+        formatFilter.getItems().addAll("全部格式", "DOCX", "XLSX", "PPTX", "PDF", "JPEG");
+        statusFilter = new ComboBox<>();
+        statusFilter.getItems().addAll("全部状态", "待检测", "已检测", "未命中", "已清理", "部分清理", "已跳过", "失败");
+        for (ComboBox<String> field : List.of(riskFilter, formatFilter, statusFilter)) {
+            field.getSelectionModel().selectFirst();
+            field.setAccessibleText(field.getValue());
+            field.setMaxWidth(Double.MAX_VALUE);
+            field.setOnAction(e -> refreshAll());
+            HBox.setHgrow(field, Priority.ALWAYS);
+        }
 
         searchField.setMinWidth(64);
         riskFilter.setMinWidth(110);
@@ -235,7 +280,7 @@ public class MetaTraceApp extends Application {
         HBox.setHgrow(scanAllBtn, Priority.ALWAYS);
         VBox leftBottom = new VBox(10, queueSummaryLabel, hbox(8, scanAllBtn, clearQueueBtn));
 
-        VBox leftCol = new VBox(12, leftTop, filterBar, queueScroll, leftBottom);
+        leftCol = new VBox(12, leftTop, filterBar, hbox(8, formatFilter, statusFilter), queueScroll, leftBottom);
         leftCol.getStyleClass().add("panel");
         leftCol.setPrefWidth(320);
         leftCol.setMinWidth(300);
@@ -289,15 +334,22 @@ public class MetaTraceApp extends Application {
     private void refreshAll() {
         updateHeaderStatus();
         boolean empty = queue.isEmpty();
+        boolean viewChanged = homeView.isVisible() != empty;
         homeView.setVisible(empty);
         homeView.setManaged(empty);
         workspaceView.setVisible(!empty);
         workspaceView.setManaged(!empty);
-        if (!empty) {
+        if (empty) {
+            showPlaintext = false;
+            queueRows.getChildren().clear();
+            centerPane.getChildren().clear();
+            rightPane.getChildren().clear();
+        } else {
             refreshQueueList();
             refreshCenterPane();
             refreshRightPane();
         }
+        if (viewChanged) reveal(empty ? homeView : workspaceView);
     }
 
     private void updateHeaderStatus() {
@@ -330,15 +382,18 @@ public class MetaTraceApp extends Application {
         String rf = riskFilter.getValue();
 
         List<QueueItem> visible = queue.stream()
+            .filter(i -> formatFilter.getSelectionModel().getSelectedIndex() <= 0 || i.format.equals(formatFilter.getValue()))
+            .filter(i -> statusFilter.getSelectionModel().getSelectedIndex() <= 0 || i.statusLabel().equals(statusFilter.getValue()))
             .filter(i -> kw.isEmpty() || i.name.toLowerCase(Locale.ROOT).contains(kw))
             .filter(i -> {
                 if (rf == null || "全部风险".equals(rf)) return true;
                 if ("待检测".equals(rf)) return i.scan == null && i.errorMessage == null;
-                return rf.equals(riskZh(i.currentRisk()));
+                return i.scan != null && i.errorMessage == null && rf.equals(riskZh(i.currentRisk()));
             })
             .toList();
 
         if (!visible.contains(selected)) {
+            showPlaintext = false;
             selected = visible.isEmpty() ? null : visible.getFirst();
         }
 
@@ -373,16 +428,20 @@ public class MetaTraceApp extends Application {
                 if (selected == item) selected = null;
                 refreshAll();
             });
+            del.setAccessibleText("移除 " + item.name);
             del.setPadding(new Insets(2, 6, 2, 6));
 
             del.setMinWidth(Region.USE_PREF_SIZE);
             HBox row = hbox(6, ext, meta, badge, del);
             row.getStyleClass().add(item == selected ? "file-row-selected" : "file-row");
             row.setOnMouseClicked(e -> {
+                if (selected == item) return;
+                showPlaintext = false;
                 selected = item;
                 refreshQueueList();
                 refreshCenterPane();
                 refreshRightPane();
+                reveal(centerPane);
             });
             queueRows.getChildren().add(row);
         }
@@ -505,8 +564,7 @@ public class MetaTraceApp extends Application {
 
         // Selection toolbar
         int totalFields = item.scan.entries().size();
-        int selCount = item.selectedKeys.size();
-        Label selInfo = lbl("已选 " + selCount + " / " + totalFields + " 项", "pill");
+        Label selInfo = lbl("已选 " + item.selectedKeys.size() + " / " + totalFields + " 项", "pill");
         selInfo.getStyleClass().add("pill-blue");
 
         Button selAllBtn = btn("全选", "ghost", () -> {
@@ -549,14 +607,11 @@ public class MetaTraceApp extends Application {
                 cb.setOnAction(e -> {
                     if (cb.isSelected()) item.selectedKeys.add(d.fieldKey());
                     else item.selectedKeys.remove(d.fieldKey());
+                    selInfo.setText("已选 " + item.selectedKeys.size() + " / " + totalFields + " 项");
                     refreshRightPane();
                 });
 
-                VBox fieldBox = new VBox(2,
-                    lbl(d.fieldLabel(), "bold"),
-                    lbl(String.join(", ", d.locations()), "muted")
-                );
-
+                VBox fieldBox = fieldBox(d.fieldLabel(), d.locations());
                 Label beforeVal = lbl(showPlaintext ? d.beforeRaw() : d.beforeMasked(), "soft");
                 beforeVal.setWrapText(true);
                 beforeVal.setTooltip(new Tooltip(showPlaintext ? d.beforeRaw() : "点击右上角「显示本地明文」查看完整值"));
@@ -586,11 +641,7 @@ public class MetaTraceApp extends Application {
                     refreshRightPane();
                 });
 
-                VBox fieldBox = new VBox(2,
-                    lbl(e.fieldLabel(), "bold"),
-                    lbl(String.join(", ", e.locations()), "muted")
-                );
-
+                VBox fieldBox = fieldBox(e.fieldLabel(), e.locations());
                 Label beforeVal = lbl(showPlaintext ? e.rawValue() : e.maskedValue(), "soft");
                 beforeVal.setWrapText(true);
                 beforeVal.setTooltip(new Tooltip(showPlaintext ? e.rawValue() : "点击「显示本地明文」查看真实内容"));
@@ -614,6 +665,12 @@ public class MetaTraceApp extends Application {
         centerPane.getChildren().add(tableWrap);
     }
 
+    private VBox fieldBox(String name, List<String> locations) {
+        Label paths = lbl(String.join(", ", locations), "muted");
+        paths.setTooltip(new Tooltip(String.join("\n", locations)));
+        return new VBox(2, lbl(name, "bold"), paths);
+    }
+
     private HBox buildMetaRowLayout(Node c1, Node c2, Node c3, Node c4, Node c5, Node c6) {
         StackPane p1 = new StackPane(c1); p1.setPrefWidth(42); p1.setMinWidth(42); p1.setAlignment(Pos.CENTER_LEFT);
         StackPane p2 = new StackPane(c2); p2.setPrefWidth(175); p2.setMinWidth(150); p2.setAlignment(Pos.CENTER_LEFT);
@@ -630,7 +687,7 @@ public class MetaTraceApp extends Application {
     private void refreshRightPane() {
         rightPane.getChildren().clear();
 
-        Label heading = lbl("清理预览", "title");
+        Label heading = lbl(selected != null && selected.clean != null ? "复检结果" : "清理预览", "title");
         rightPane.getChildren().add(heading);
 
         // Risk stats for selected file (or entire queue)
@@ -746,17 +803,15 @@ public class MetaTraceApp extends Application {
 
     private void setupDragAndDrop(BorderPane root) {
         root.setOnDragOver(e -> {
-            if (e.getDragboard().hasFiles()) {
+            if (!busy && e.getDragboard().hasFiles()) {
                 e.acceptTransferModes(TransferMode.COPY);
-                root.setStyle("-fx-border-color: #3858ce; -fx-border-width: 2;");
+                root.pseudoClassStateChanged(DROP_TARGET, true);
             }
             e.consume();
         });
-        root.setOnDragExited(e -> {
-            root.setStyle("");
-        });
+        root.setOnDragExited(e -> root.pseudoClassStateChanged(DROP_TARGET, false));
         root.setOnDragDropped(e -> {
-            root.setStyle("");
+            root.pseudoClassStateChanged(DROP_TARGET, false);
             addPaths(e.getDragboard().getFiles().stream().map(File::toPath).toList());
             e.setDropCompleted(true);
             e.consume();
@@ -814,7 +869,7 @@ public class MetaTraceApp extends Application {
     }
 
     private void addPaths(List<Path> paths) {
-        if (paths == null || paths.isEmpty()) return;
+        if (busy || paths == null || paths.isEmpty()) return;
         List<Path> flattened = new ArrayList<>();
         for (Path p : paths) {
             if (Files.isSymbolicLink(p)) continue;
@@ -855,6 +910,7 @@ public class MetaTraceApp extends Application {
         }
 
         if (!added.isEmpty()) {
+            resetFilters();
             selected = added.getFirst();
             refreshAll();
             // Automatically scan newly added files so users see real metadata values right away!
@@ -866,6 +922,7 @@ public class MetaTraceApp extends Application {
 
     private void loadDemoSamples() {
         queue.clear();
+        resetFilters();
         QueueItem q1 = new QueueItem("毕业论文_终稿.docx", "DOCX", "248 KB", null);
         q1.scan = new ScanResult(Path.of("毕业论文_终稿.docx"), "DOCX", "demo-1", activeRules.versionNumber(), List.of(
             new MetadataEntry("machine_name", "计算机名", "DESKTOP-A83K90", maskValue("machine_name", "DESKTOP-A83K90"), List.of("docProps/custom.xml:ComputerName"), "HIGH"),
@@ -907,6 +964,23 @@ public class MetaTraceApp extends Application {
         }
     }
 
+    private void resetFilters() {
+        showPlaintext = false;
+        searchField.clear();
+        for (var field : List.of(riskFilter, formatFilter, statusFilter)) field.getSelectionModel().selectFirst();
+    }
+
+    private void clearAccountView() {
+        queue.clear();
+        selected = null;
+        customOutputDir = null;
+        syncQueue.clear();
+        activeRules = RuleSet.builtInDefault();
+        localOnlyMode = true;
+        resetFilters();
+        refreshAll();
+    }
+
     private void clearQueue() {
         if (queue.stream().anyMatch(i -> i.source != null)
             && !dialog("清空文件队列？", "仅清空列表，磁盘原件与已生成的清理副本保持不变。", true)) {
@@ -930,6 +1004,8 @@ public class MetaTraceApp extends Application {
 
     private void scanItems(List<QueueItem> targets) {
         if (busy || targets.isEmpty()) return;
+        showPlaintext = false;
+        refreshCenterPane();
         RuleSet snapshotRules = activeRules; // Fixed rule version for the whole task (spec 3.2)
         runAsync("正在检测元数据 (规则 v" + snapshotRules.versionNumber() + ")", targets.size(), (progressCb) -> {
             int idx = 0;
@@ -950,6 +1026,9 @@ public class MetaTraceApp extends Application {
                     String msg = Objects.toString(ex.getMessage(), "文件解析失败");
                     boolean skip = msg.contains("跳过") || msg.contains("100 MB") || msg.contains("加密") || msg.contains("签名");
                     Platform.runLater(() -> {
+                        item.scan = null;
+                        item.clean = null;
+                        item.selectedKeys.clear();
                         item.errorMessage = msg;
                         item.skipped = skip;
                     });
@@ -964,25 +1043,34 @@ public class MetaTraceApp extends Application {
 
         boolean hasDemo = targets.stream().allMatch(i -> i.source == null);
         if (hasDemo) {
-            QueueItem demo = targets.getFirst();
-            Set<String> remove = Set.copyOf(demo.selectedKeys);
-            List<MetadataEntry> afterEntries = demo.scan.entries().stream().filter(e -> !remove.contains(e.fieldKey())).toList();
-            ScanResult afterScan = new ScanResult(demo.scan.path(), demo.scan.fileFormat(), demo.scan.sha256(), demo.scan.ruleVersionNumber(), afterEntries, List.of());
-            List<DiffEntry> diffs = new ArrayList<>();
-            for (MetadataEntry b : demo.scan.entries()) {
-                boolean removed = remove.contains(b.fieldKey());
-                diffs.add(new DiffEntry(b.fieldKey(), b.fieldLabel(), b.riskLevel(), b.locations(),
-                    b.rawValue(), b.maskedValue(), removed ? "—" : b.rawValue(), removed ? "—" : b.maskedValue(),
-                    removed ? "CLEANED" : "KEPT"));
+            for (QueueItem demo : targets) {
+                Set<String> remove = Set.copyOf(demo.selectedKeys);
+                List<MetadataEntry> afterEntries = demo.scan.entries().stream().filter(e -> !remove.contains(e.fieldKey())).toList();
+                ScanResult afterScan = new ScanResult(demo.scan.path(), demo.scan.fileFormat(), demo.scan.sha256(), demo.scan.ruleVersionNumber(), afterEntries, List.of());
+                List<DiffEntry> diffs = new ArrayList<>();
+                for (MetadataEntry b : demo.scan.entries()) {
+                    boolean removed = remove.contains(b.fieldKey());
+                    diffs.add(new DiffEntry(b.fieldKey(), b.fieldLabel(), b.riskLevel(), b.locations(),
+                        b.rawValue(), b.maskedValue(), removed ? "—" : b.rawValue(), removed ? "—" : b.maskedValue(),
+                        removed ? "CLEANED" : "KEPT"));
+                }
+                demo.clean = new CleanResult(demo.scan.path(), null, demo.scan, afterScan, remove, diffs, afterEntries.isEmpty() ? "CLEANED" : "PARTIAL");
             }
-            demo.clean = new CleanResult(demo.scan.path(), null, demo.scan, afterScan, remove, diffs, afterEntries.isEmpty() ? "CLEANED" : "PARTIAL");
             refreshAll();
             return;
         }
 
         String outDesc = customOutputDir == null ? "各原文件所在目录" : customOutputDir.toString();
+        if (targets.stream().anyMatch(i -> i.scan.ruleVersionNumber() != activeRules.versionNumber())) {
+            dialog("规则已更新", "请先按当前规则重新检测待处理文件，再确认清理项。", false);
+            return;
+        }
+        long retained = targets.stream().flatMap(i -> i.scan.entries().stream()
+            .filter(e -> !i.selectedKeys.contains(e.fieldKey()))).count();
+        long high = targets.stream().filter(i -> i.scan.entries().stream()
+            .anyMatch(e -> "HIGH".equals(e.riskLevel()) && !i.selectedKeys.contains(e.fieldKey()))).count();
         if (!dialog("确认执行清理与复检",
-            "即将处理 " + targets.size() + " 个文件并生成 _clean 副本。\n输出位置：" + outDesc + "\n原文件保持只读不变。", true)) {
+            "即将处理 " + targets.size() + " 个文件，预计生成 " + targets.size() + " 份 _clean 副本。\n预计保留 " + retained + " 项元数据，其中 " + high + " 个文件仍含高风险项。\n输出位置：" + outDesc + "\n原文件保持只读不变。", true)) {
             return;
         }
 
@@ -1115,7 +1203,7 @@ public class MetaTraceApp extends Application {
                         item.taskUuid(), item.accountId(), item.username(), "FAILED", ex.getMessage(), item.createdAt(), item.payload()
                     ));
                     api.clearSession();
-                    localOnlyMode = true;
+                    clearAccountView();
                     lastSyncNotice = "服务端拒绝同步：" + ex.getMessage() + "，请重新登录";
                     updateHeaderStatus();
                     refreshRightPane();
@@ -1156,22 +1244,31 @@ public class MetaTraceApp extends Application {
     // ==================== Auth & Rule Sync Dialogs ====================
 
     private void handleAuthButton() {
+        if (busy || syncQueue.stream().anyMatch(i -> "SYNCING".equals(i.status()))) {
+            dialog("仍有任务正在处理", "请等待同步结束，或先取消当前文件任务，再切换账号。", false);
+            return;
+        }
         if (api.isLoggedIn()) {
             Alert confirm = new Alert(Alert.AlertType.CONFIRMATION);
             confirm.initOwner(stage);
+            confirm.getDialogPane().getStylesheets().addAll(stage.getScene().getStylesheets());
             confirm.setTitle("账号与会话");
             confirm.setHeaderText("当前登录：" + api.getCurrentUser().displayName() + " (" + api.getCurrentUser().roleName() + ")");
             confirm.setContentText("选择「确定」退出当前账号并返回登录窗口（退出后将清空当前账号队列与缓存视图）。");
             if (confirm.showAndWait().orElse(ButtonType.CANCEL) == ButtonType.OK) {
-                Thread.startVirtualThread(api::logout);
-                localOnlyMode = true;
-                syncQueue.clear();
-                queue.clear();
-                selected = null;
-                activeRules = RuleSet.builtInDefault();
-                lastSyncNotice = "已退出登录，当前为仅本机离线模式";
-                refreshAll();
-                showLoginDialog();
+                stage.getScene().getRoot().setDisable(true);
+                lastSyncNotice = "正在退出登录…";
+                clearAccountView();
+                Thread.startVirtualThread(() -> {
+                    boolean confirmed = api.logout();
+                    Platform.runLater(() -> {
+                        lastSyncNotice = confirmed ? "已退出登录，当前仅在本机使用" : "已清除本地会话，未确认服务端注销";
+                        stage.getScene().getRoot().setDisable(false);
+                        refreshAll();
+                        if (!confirmed) dialog("未能确认服务端注销", lastSyncNotice, false);
+                        showLoginDialog();
+                    });
+                });
             }
         } else {
             showLoginDialog();
@@ -1182,7 +1279,7 @@ public class MetaTraceApp extends Application {
         Stage dlg = new Stage();
         dlg.initOwner(stage);
         dlg.initModality(Modality.WINDOW_MODAL);
-        dlg.setTitle("登录净迹 MetaTrace 平台");
+        dlg.setTitle("登录 MetaTrace 平台");
 
         TextField serverInput = new TextField(api.getServerUrl());
         serverInput.setPromptText("http://127.0.0.1:8080");
@@ -1199,10 +1296,11 @@ public class MetaTraceApp extends Application {
         Button loginBtn = btn("登录", "primary", () -> {});
         loginBtn.setMaxWidth(Double.MAX_VALUE);
 
-        Button offlineBtn = btn("离线使用", "button", () -> {
+        Button offlineBtn = btn("仅在本机使用（离线）", "button", () -> {
             localOnlyMode = true;
             api.clearSession();
             syncQueue.clear();
+            showPlaintext = false;
             activeRules = RuleSet.builtInDefault();
             lastSyncNotice = "仅本机离线模式（使用内置规则，不上报平台）";
             refreshAll();
@@ -1217,6 +1315,7 @@ public class MetaTraceApp extends Application {
         qAlice.getStyleClass().add("btn-sm"); qBob.getStyleClass().add("btn-sm"); qAdmin.getStyleClass().add("btn-sm");
 
         Runnable doLogin = () -> {
+            if (loginBtn.isDisabled()) return;
             String srv = serverInput.getText().trim();
             String u = userInput.getText().trim();
             String p = pwdInput.getText();
@@ -1228,6 +1327,7 @@ public class MetaTraceApp extends Application {
             api.setServerUrl(srv);
             store.saveServerUrl(srv);
             loginBtn.setDisable(true);
+            offlineBtn.setDisable(true);
             statusLbl.setText("正在验证身份...");
             statusLbl.setStyle("-fx-text-fill: #3858ce;");
 
@@ -1245,6 +1345,7 @@ public class MetaTraceApp extends Application {
                     store.saveCachedRules(info.id(), rules);
                     List<QueuedSyncItem> savedQueue = store.loadQueue(info.id());
                     Platform.runLater(() -> {
+                        clearAccountView();
                         localOnlyMode = false;
                         activeRules = rules;
                         syncQueue.clear();
@@ -1255,7 +1356,9 @@ public class MetaTraceApp extends Application {
                     });
                 } catch (Exception ex) {
                     Platform.runLater(() -> {
+                        api.clearSession();
                         loginBtn.setDisable(false);
+                        offlineBtn.setDisable(false);
                         statusLbl.setText(Objects.toString(ex.getMessage(), "登录失败"));
                         statusLbl.setStyle("-fx-text-fill: #ba3658;");
                     });
@@ -1263,6 +1366,7 @@ public class MetaTraceApp extends Application {
             });
         };
 
+        dlg.setOnCloseRequest(e -> { if (loginBtn.isDisabled()) e.consume(); });
         loginBtn.setOnAction(e -> doLogin.run());
         pwdInput.setOnAction(e -> doLogin.run());
 
@@ -1273,25 +1377,24 @@ public class MetaTraceApp extends Application {
             accounts.setVisible(!accounts.isVisible());
             dlg.sizeToScene();
         });
-        VBox box = new VBox(11,
-            lbl("登录净迹", "title"),
+        VBox box = new VBox(10,
+            lbl("MetaTrace", "heading"),
             lbl("服务地址", "muted"), serverInput,
             lbl("用户名", "muted"), userInput,
             lbl("密码", "muted"), pwdInput,
             statusLbl,
             loginBtn,
-            offlineBtn,
-            new Separator(),
-            examples, accounts
+            offlineBtn
         );
-        box.setPadding(new Insets(22));
-        box.setPrefWidth(420);
-        box.getStyleClass().add("panel");
+        if (Boolean.getBoolean("metatrace.demo")) box.getChildren().addAll(new Separator(), examples, accounts);
+        box.setPrefWidth(440);
+        box.getStyleClass().add("login-panel");
 
         Scene s = new Scene(box);
         s.getStylesheets().add(Objects.requireNonNull(getClass().getResource("/theme.css")).toExternalForm());
         dlg.setScene(s);
         dlg.setResizable(false);
+        dlg.setOnShown(e -> reveal(box));
         dlg.showAndWait();
     }
 
@@ -1300,6 +1403,7 @@ public class MetaTraceApp extends Application {
         dlg.initOwner(stage);
         dlg.initModality(Modality.WINDOW_MODAL);
         dlg.setTitle("首次登录强制修改密码");
+        dlg.setOnCloseRequest(e -> api.clearSession());
 
         PasswordField newPwd = new PasswordField();
         newPwd.setPromptText("新密码（至少 8 位，需含字母和数字）");
@@ -1314,9 +1418,10 @@ public class MetaTraceApp extends Application {
                 err.setStyle("-fx-text-fill: #ba3658;");
                 return;
             }
+            String next = newPwd.getText();
             Thread.startVirtualThread(() -> {
                 try {
-                    api.changePassword(currentPwd, newPwd.getText());
+                    api.changePassword(currentPwd, next);
                     Platform.runLater(() -> {
                         dlg.close();
                         dialog("密码修改成功", "请使用新密码重新登录。", false);
@@ -1343,15 +1448,25 @@ public class MetaTraceApp extends Application {
     }
 
     private void syncRulesFromServer() {
+        if (busy) {
+            dialog("任务进行中", "请在本次检测或复检结束后再同步规则。", false);
+            return;
+        }
         if (!api.isLoggedIn()) {
             dialog("离线模式", "请先登录平台账号后再同步管理员发布的最新清理规则。", false);
             return;
         }
+        Long accountId = api.getCurrentUser().id();
         Thread.startVirtualThread(() -> {
             try {
                 RuleSet rules = api.fetchActiveRules();
-                store.saveCachedRules(api.getCurrentUser().id(), rules);
+                store.saveCachedRules(accountId, rules);
                 Platform.runLater(() -> {
+                    if (!api.isLoggedIn() || !Objects.equals(api.getCurrentUser().id(), accountId)) return;
+                    if (busy) {
+                        dialog("任务进行中", "当前任务仍使用原规则。请在任务结束后重新同步。", false);
+                        return;
+                    }
                     activeRules = rules;
                     lastSyncNotice = "已同步最新生效规则：v" + rules.versionNumber();
                     refreshAll();
@@ -1389,11 +1504,13 @@ public class MetaTraceApp extends Application {
                 HBox.setHgrow(info, Priority.ALWAYS);
 
                 HBox row = hbox(10, st, info);
-                if (!"SYNCED".equals(item.status()) && api.isLoggedIn()) {
-                    Button retry = btn("补传", "button", () -> Thread.startVirtualThread(() -> {
-                        uploadOneSyncItem(item);
-                        Platform.runLater(dlg::close);
-                    }));
+                if (!"SYNCED".equals(item.status()) && !"SYNCING".equals(item.status()) && api.isLoggedIn()) {
+                    Button retry = btn("补传", "button", () -> {
+                        replaceSyncItem(item.taskUuid(), new QueuedSyncItem(item.taskUuid(), item.accountId(),
+                            item.username(), "SYNCING", null, item.createdAt(), item.payload()));
+                        dlg.close();
+                        Thread.startVirtualThread(() -> uploadOneSyncItem(item));
+                    });
                     retry.getStyleClass().add("btn-sm");
                     row.getChildren().add(retry);
                 }
@@ -1403,7 +1520,12 @@ public class MetaTraceApp extends Application {
         };
         render.run();
 
-        Button clearBtn = btn("清除已完成/本地队列", "danger", () -> {
+        Button clearBtn = btn("清空本机队列", "danger", () -> {
+            if (syncQueue.stream().anyMatch(i -> "SYNCING".equals(i.status()))) {
+                dialog("正在同步", "请等本次同步完成后再清除队列。", false);
+                return;
+            }
+            if (!dialog("清空当前账号的队列？", "尚未同步的摘要将无法补传，平台历史记录不受影响。", true)) return;
             syncQueue.clear();
             if (api.isLoggedIn()) store.saveQueue(api.getCurrentUser().id(), syncQueue);
             updateHeaderStatus();
@@ -1462,6 +1584,8 @@ public class MetaTraceApp extends Application {
 
     private <T> void runAsync(String title, int totalSteps, JobBody<T> body, java.util.function.Consumer<T> onDone) {
         busy = true;
+        leftCol.setDisable(true);
+        centerPane.setDisable(true);
         cancelRequested.set(false);
         progressBar.setProgress(0);
         progressBar.setVisible(true);
@@ -1499,6 +1623,8 @@ public class MetaTraceApp extends Application {
 
     private void finishAsync() {
         busy = false;
+        leftCol.setDisable(false);
+        centerPane.setDisable(false);
         progressBar.progressProperty().unbind();
         progressLabel.textProperty().unbind();
         progressBar.setVisible(false);
@@ -1533,10 +1659,35 @@ public class MetaTraceApp extends Application {
         return pill(riskZh(risk), cls);
     }
 
+    // Reuse one timeline per surface so rapid file selection cannot stack animations.
+    private void reveal(Node surface) {
+        if (REDUCE_MOTION) return;
+        Timeline entrance = (Timeline) surface.getProperties().computeIfAbsent("metatrace.entrance", key ->
+            new Timeline(
+                new KeyFrame(Duration.ZERO,
+                    new KeyValue(surface.opacityProperty(), .35),
+                    new KeyValue(surface.translateYProperty(), 7)),
+                new KeyFrame(Duration.millis(280),
+                    new KeyValue(surface.opacityProperty(), 1, EASE),
+                    new KeyValue(surface.translateYProperty(), 0, EASE))));
+        entrance.playFromStart();
+    }
+
     private Button btn(String text, String cls, Runnable action) {
         Button b = new Button(text);
         if (cls != null && !cls.isEmpty() && !"button".equals(cls)) b.getStyleClass().add(cls);
         b.setOnAction(e -> action.run());
+        if (!REDUCE_MOTION) {
+            ScaleTransition feedback = new ScaleTransition(Duration.millis(125), b);
+            feedback.setInterpolator(EASE);
+            b.armedProperty().addListener((o, previous, armed) -> {
+                feedback.stop();
+                double scale = armed ? .97 : 1;
+                feedback.setToX(scale);
+                feedback.setToY(scale);
+                feedback.playFromStart();
+            });
+        }
         return b;
     }
 
@@ -1555,14 +1706,15 @@ public class MetaTraceApp extends Application {
     private SVGPath svg(String path, String fill) {
         SVGPath s = new SVGPath();
         s.setContent(path);
-        s.setStyle("-fx-fill: " + fill + ";");
+        s.setFill(Color.web(fill));
         return s;
     }
 
     private boolean dialog(String header, String content, boolean confirm) {
         Alert a = new Alert(confirm ? Alert.AlertType.CONFIRMATION : Alert.AlertType.INFORMATION);
         a.initOwner(stage);
-        a.setTitle("净迹 MetaTrace");
+        a.getDialogPane().getStylesheets().addAll(stage.getScene().getStylesheets());
+        a.setTitle("MetaTrace");
         a.setHeaderText(header);
         a.setContentText(content);
         return a.showAndWait().orElse(ButtonType.CANCEL) == ButtonType.OK;
@@ -1572,12 +1724,6 @@ public class MetaTraceApp extends Application {
         if (bytes < 1024) return bytes + " B";
         if (bytes < 1024 * 1024) return String.format(Locale.ROOT, "%.1f KB", bytes / 1024.0);
         return String.format(Locale.ROOT, "%.2f MB", bytes / (1024.0 * 1024.0));
-    }
-
-    private Group welcomeArtwork() {
-        SVGPath icon = svg("M6 17 V8 H21 L26 13 H50 V42 H6 Z M6 20 H50 M28 37 V25 M22 31 L28 25 L34 31", "transparent");
-        icon.setStyle("-fx-fill: transparent; -fx-stroke: #3858ce; -fx-stroke-width: 2; -fx-stroke-linejoin: round; -fx-stroke-linecap: round;");
-        return new Group(icon);
     }
 
     public static void main(String[] args) {

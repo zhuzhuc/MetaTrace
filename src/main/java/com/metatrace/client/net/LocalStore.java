@@ -89,7 +89,16 @@ public final class LocalStore {
         Path f = baseDir.resolve("queue_" + accountId + ".json");
         if (!Files.exists(f)) return new ArrayList<>();
         try {
-            return new ArrayList<>(OM.readValue(f.toFile(), new TypeReference<List<QueuedSyncItem>>() {}));
+            List<QueuedSyncItem> saved = OM.readValue(f.toFile(), new TypeReference<>() {});
+            List<QueuedSyncItem> pending = new ArrayList<>();
+            for (QueuedSyncItem item : saved) {
+                if (!accountId.equals(item.accountId()) || "SYNCED".equals(item.status())) continue;
+                // A transfer interrupted by a prior process can be retried with the original UUID.
+                pending.add("SYNCING".equals(item.status()) ? new QueuedSyncItem(
+                    item.taskUuid(), item.accountId(), item.username(), "PENDING", "上次同步未确认",
+                    item.createdAt(), item.payload()) : item);
+            }
+            return pending;
         } catch (IOException e) {
             return new ArrayList<>();
         }
@@ -99,7 +108,10 @@ public final class LocalStore {
         if (accountId == null) return;
         Path f = baseDir.resolve("queue_" + accountId + ".json");
         try {
-            OM.writeValue(f.toFile(), queue);
+            List<QueuedSyncItem> pending = queue.stream()
+                .filter(i -> accountId.equals(i.accountId()) && !"SYNCED".equals(i.status())).toList();
+            if (pending.isEmpty()) Files.deleteIfExists(f);
+            else OM.writeValue(f.toFile(), pending);
         } catch (IOException ignored) {
         }
     }

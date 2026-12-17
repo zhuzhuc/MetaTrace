@@ -1,20 +1,47 @@
 <script setup lang="ts">
-import { computed, onMounted, ref, watch } from 'vue'
+import { computed, onMounted, ref } from 'vue'
 import {
   ScanLine, ShieldAlert, AlertTriangle, CircleCheck,
-  RefreshCw, ArrowRight, ChevronRight, AlertCircle
+  RefreshCw, ArrowRight, ChevronRight, AlertCircle, ChartLine, ChartColumn, CalendarDays, FolderOpen, ListChecks, ArrowUpRight
 } from 'lucide-vue-next'
 import { api, ApiError } from '../api/client'
 import type { StatsResponse, TaskListItem, UserProfile } from '../types'
-import { formatTime, riskClass, riskLabel, statusClass, statusLabel } from '../utils/format'
+import { vGlide } from '../utils/glide'
+import DateFields from './DateFields.vue'
+import { bounds, recent, dateError } from '../utils/calendar'
+import { formatTime, statusClass, statusLabel } from '../utils/format'
 
 const props = defineProps<{ user: UserProfile }>()
 const emit = defineEmits<{
   (e: 'navigate', tab: string, filter?: Record<string, string>): void
-  (e: 'open-task', taskId: number): void
+  (e: 'open-task', taskId: number, filter: Record<string, string>): void
 }>()
 
+const bars = ref(false)
 const days = ref(7)
+const range = ref(recent(7))
+const draft = ref(recent(7))
+const dateMessage = ref('')
+const custom = ref(false)
+function choose(n: number) {
+  dateMessage.value = ''
+  if (!n) {
+    custom.value = !custom.value
+    draft.value = { ...range.value }
+    return
+  }
+  custom.value = false
+  days.value = n
+  load()
+}
+function applyRange() {
+  dateMessage.value = dateError(draft.value, true)
+  if (dateMessage.value) return
+  range.value = { ...draft.value }
+  days.value = 0
+  custom.value = false
+  load()
+}
 const loading = ref(false)
 const error = ref('')
 const stats = ref<StatsResponse | null>(null)
@@ -22,23 +49,28 @@ const recentTasks = ref<TaskListItem[]>([])
 const hoverIdx = ref<number | null>(null)
 
 async function load() {
+  if (loading.value) return
+  if (days.value) range.value = recent(days.value)
+  const period = bounds(range.value)
+  hoverIdx.value = null
   loading.value = true
   error.value = ''
   try {
     const [s, t] = await Promise.all([
-      api.stats(days.value),
-      api.tasks({ page: 0, size: 6 }),
+      api.stats(period),
+      api.tasks({ ...period, page: 0, size: 6 }),
     ])
     stats.value = s
     recentTasks.value = t.items
   } catch (e) {
+    stats.value = null
+    recentTasks.value = []
     error.value = e instanceof ApiError ? e.message : '加载风险概览失败'
   } finally {
     loading.value = false
   }
 }
 
-watch(days, load)
 onMounted(load)
 
 const kpis = computed(() => {
@@ -47,153 +79,176 @@ const kpis = computed(() => {
     {
       label: '扫描文件数',
       value: s ? s.scannedFiles.toLocaleString() : '—',
-      hint: s ? `任务 ${s.totalTasks} 次 · 失败/跳过 ${s.failedFiles + s.skippedFiles}` : '',
+      hint: s ? `任务 ${s.totalTasks} 次 · 失败 ${s.failedFiles} · 跳过 ${s.skippedFiles}` : '',
       icon: ScanLine,
-      color: '#5375db',
-      bg: 'rgba(147, 170, 255, 0.14)',
-      filter: {} as Record<string, string>,
+      color: '#3566ed',
+      metric: 'SCANNED',
     },
     {
       label: '高风险命中',
       value: s ? s.highRiskBefore.toLocaleString() : '—',
       hint: s ? `总命中 ${s.hitFiles} 个文件` : '',
       icon: ShieldAlert,
-      color: '#ed758d',
-      bg: 'rgba(255, 133, 157, 0.14)',
-      filter: { risk: 'HIGH' } as Record<string, string>,
+      color: '#ee5976',
+      metric: 'HIGH_BEFORE',
     },
     {
       label: '残留高风险',
       value: s ? s.highRiskAfter.toLocaleString() : '—',
       hint: s ? `部分清理 ${s.partialFiles} · 未处理 ${s.untouchedFiles}` : '',
       icon: AlertTriangle,
-      color: '#f3bf67',
-      bg: 'rgba(255, 191, 113, 0.14)',
-      filter: { status: 'PARTIAL' } as Record<string, string>,
+      color: '#f0a638',
+      metric: 'HIGH_AFTER',
     },
     {
-      label: '已清理率',
+      label: '清理率',
       value: s ? (s.cleanRate !== null ? `${s.cleanRate.toFixed(1)}%` : '暂无数据') : '—',
       hint: s ? `复检无残留 ${s.cleanedFiles} / 命中 ${s.hitFiles}` : '',
       icon: CircleCheck,
-      color: '#28a693',
-      bg: 'rgba(88, 223, 185, 0.14)',
-      filter: { status: 'CLEANED' } as Record<string, string>,
+      color: '#0aa893',
+      metric: 'HIT',
     },
   ]
 })
 
 const trend = computed(() => stats.value?.trend ?? [])
 const peak = computed(() => {
-  const m = Math.max(4, ...trend.value.map(t => Math.max(t.hit, t.scanned)))
+  const m = Math.max(4, ...trend.value.map(t => t.hit))
   return Math.ceil(m / 4) * 4
 })
-const tx = (i: number) => (trend.value.length <= 1 ? 300 : (i * 600) / (trend.value.length - 1))
+const stepX = computed(() => 600 / Math.max(1, trend.value.length))
+const tx = (i: number) => (i + .5) * stepX.value
+const barWidth = computed(() => Math.min(21, stepX.value * .33))
 const ty = (v: number) => 168 - (v * 168) / peak.value
-function poly(key: 'hit' | 'cleaned') {
-  return trend.value.map((p, i) => `${tx(i)},${ty(p[key])}`).join(' ')
+function showDate(i: number) {
+  const count = trend.value.length
+  const step = Math.max(1, Math.ceil((count - 1) / 6))
+  return i === count - 1 || (i % step === 0 && i + step < count)
 }
-
-const riskDist = computed(() => {
-  const s = stats.value
-  if (!s) return { total: 0, items: [] as { label: string; count: number; color: string }[], bg: '#e2e7f0' }
-  const items = [
-    { label: '高风险', count: s.highRiskBefore, color: '#ed758d' },
-    { label: '中风险', count: s.mediumRiskBefore, color: '#f3bf67' },
-    { label: '低风险', count: s.lowRiskBefore, color: '#5375db' },
-  ]
-  const total = items.reduce((a, b) => a + b.count, 0)
-  if (total === 0) return { total: 0, items, bg: '#e2e7f0' }
-  let start = 0
-  const stops = items
-    .filter(x => x.count > 0)
-    .map(x => {
-      const a = start
-      start += (360 * x.count) / total
-      return `${x.color} ${a}deg ${Math.max(a, start - 2)}deg, transparent ${Math.max(a, start - 2)}deg ${start}deg`
-    })
-  return { total, items, bg: `conic-gradient(${stops.join(',')})` }
-})
+// Horizontal tangents keep the curve inside the two measured values.
+function curve(key: 'hit' | 'cleaned') {
+  return trend.value.map((point, i, values) => {
+    const x = tx(i)
+    const y = ty(point[key])
+    if (!i) return `M${x} ${y}`
+    const mid = x - stepX.value / 2
+    return `C${mid} ${ty(values[i-1][key])} ${mid} ${y} ${x} ${y}`
+  }).join(' ')
+}
+const lines = computed(() => ({ hit: curve('hit'), cleaned: curve('cleaned') }))
+const riskDist = computed(() => [
+  { label: '高风险', count: stats.value?.highRiskBefore, color: '#eb5972' },
+  { label: '中风险', count: stats.value?.mediumRiskBefore, color: '#edaa39' },
+  { label: '低风险', count: stats.value?.lowRiskBefore, color: '#12ad96' },
+])
+const riskTotal = computed(() => riskDist.value.reduce((sum, item) => sum + (item.count ?? 0), 0))
 </script>
 
 <template>
   <div>
     <div class="page-head">
-      <div>
+      <div class="heading">
         <h1>风险概览</h1>
-        <p class="page-sub">
-          {{ props.user.dataScope === 'SELF' ? '我的检测与清理记录' : '全部用户的检测与清理记录' }}
-        </p>
+        <p class="period"><CalendarDays />{{ range.start }} — {{ range.end }} · 北京时间</p>
       </div>
       <div class="head-actions">
-        <div class="range-picker" role="group" aria-label="统计时间范围">
-          <button v-for="n in [7, 14, 30, 90]" :key="n" type="button"
+        <div v-glide class="range-picker glide" role="group" aria-label="统计时间范围">
+          <button v-for="n in [7, 14, 30]" :key="n" type="button"
                   :aria-pressed="days === n" :disabled="loading"
-                  @click="days = n; hoverIdx = null">近 {{ n }} 天</button>
+                  @click="choose(n)">近 {{ n }} 天</button>
+          <button :aria-pressed="days === 0" :aria-expanded="custom" :disabled="loading" @click="choose(0)">自定义</button>
         </div>
-        <button class="btn refresh" :disabled="loading" @click="load">
+        <button class="btn btn-primary refresh" :disabled="loading" @click="load">
           <RefreshCw :class="{ spin: loading }" /> {{ loading ? '刷新中' : '刷新' }}
         </button>
       </div>
     </div>
 
-    <div v-if="error" class="alert alert-error">
+    <form v-if="custom" class="head-actions custom-range" @submit.prevent="applyRange">
+      <DateFields v-model="draft" />
+      <button class="btn btn-primary" :disabled="loading">应用日期</button>
+      <span v-if="dateMessage" role="alert" style="color:var(--red)">{{ dateMessage }}</span>
+    </form>
+    <div v-if="error" class="alert alert-error" role="alert">
       <AlertCircle />
       <span>{{ error }}</span>
       <button class="btn btn-sm" style="margin-left: auto;" @click="load">重试</button>
     </div>
 
+    <div v-else-if="loading" class="card empty-state" role="status">正在加载风险概览…</div>
+    <template v-else-if="stats">
+    <div v-if="!stats.totalTasks" class="alert alert-info">该时段没有任务，请调整日期或从桌面端同步脱敏摘要。</div>
+    <section class="summary" aria-label="任务摘要">
+      <strong><ListChecks />{{ user.dataScope === 'SELF' ? '我的任务' : '全部任务' }} {{ stats.totalTasks }}</strong>
+      <span>命中文件 <b>{{ stats.hitFiles }}</b></span>
+      <span>已清理 <b>{{ stats.cleanedFiles }}</b></span>
+      <span>失败 <b>{{ stats.failedFiles }}</b></span>
+      <span>跳过 <b>{{ stats.skippedFiles }}</b></span>
+      <button v-if="user.permissions.includes('task:create')" @click="emit('navigate','workspace')"><FolderOpen /> 文件工作台 <ArrowUpRight /></button>
+    </section>
+    <div class="dashboard-grid">
+    <section class="card card-table trend-panel">
     <div class="kpi-grid">
       <button type="button"
         v-for="k in kpis"
         :key="k.label"
         class="kpi-card"
-        @click="emit('navigate', 'tasks', k.filter)"
+        @click="emit('navigate', 'tasks', { ...range, metric: k.metric })"
       >
-        <div class="kpi-top">
-          <span>{{ k.label }}</span>
-
-        </div>
+        <div class="kpi-top"><component :is="k.icon" :style="{color:k.color}" />{{ k.label }}<ArrowUpRight /></div>
         <div class="kpi-value">{{ k.value }}</div>
         <div class="kpi-hint">{{ k.hint }}</div>
       </button>
     </div>
 
-    <div class="charts-grid">
-      <div class="card">
-        <div style="display: flex; align-items: center; justify-content: space-between; gap: 12px;">
-          <h2 style="margin: 0; font-size: 15.5px;">每日风险检测与清理趋势</h2>
-          <div style="display: flex; gap: 14px; font-size: 12px; color: var(--text-soft);">
-            <span style="display: inline-flex; align-items: center; gap: 6px;"><i class="dot" style="background: #5375db;" /> 命中文件</span>
-            <span style="display: inline-flex; align-items: center; gap: 6px;"><i class="dot" style="background: #28a693;" /> 已清理</span>
-          </div>
+      <div class="plot-head">
+        <h2>检测与清理趋势</h2>
+        <span><i class="dot" style="background: var(--ink)" />命中文件</span>
+        <span><i class="dot" style="background: var(--aqua)" />已清理</span>
+        <div v-glide class="plot-switch glide" role="group" aria-label="趋势图类型">
+          <button aria-label="折线图" title="折线图" :aria-pressed="!bars" @click="bars=false; hoverIdx=null"><ChartLine /></button>
+          <button aria-label="柱状图" title="柱状图" :aria-pressed="bars" @click="bars=true; hoverIdx=null"><ChartColumn /></button>
         </div>
-        <div v-if="trend.length" class="chart-plot">
-          <svg viewBox="-40 -10 660 205" @mouseleave="hoverIdx = null">
+      </div>
+        <div v-if="stats.totalTasks && trend.length" class="chart-plot">
+          <svg role="img" aria-label="每日命中文件数与已清理文件数" viewBox="-40 -10 660 205" @mouseleave="hoverIdx = null">
             <defs>
               <linearGradient id="mtArea" x1="0" x2="0" y1="0" y2="1">
-                <stop stop-color="#5375db" stop-opacity="0.14" />
-                <stop offset="1" stop-color="#5375db" stop-opacity="0" />
+                <stop stop-color="#3566ed" stop-opacity="0.14" />
+                <stop offset="1" stop-color="#3566ed" stop-opacity="0" />
               </linearGradient>
             </defs>
             <g v-for="n in 5" :key="n">
-              <line x1="0" x2="600" :y1="42 * (n - 1)" :y2="42 * (n - 1)" stroke="#e2e7f0" stroke-dasharray="4 4" />
+              <line x1="0" x2="600" :y1="42 * (n - 1)" :y2="42 * (n - 1)" stroke="var(--line-strong)" stroke-dasharray="2 4" />
               <text x="-10" :y="42 * (n - 1) + 4" text-anchor="end">{{ Math.round((peak * (5 - n)) / 4) }}</text>
             </g>
-            <polygon :points="`0,168 ${poly('hit')} 600,168`" fill="url(#mtArea)" />
-            <polyline :points="poly('hit')" stroke="#5375db" stroke-width="2.8" fill="none" stroke-linejoin="round" />
-            <polyline :points="poly('cleaned')" stroke="#28a693" stroke-width="2.8" fill="none" stroke-linejoin="round" />
+            <g v-if="bars" class="draw-bars">
+              <g v-for="(p, i) in trend" :key="p.date">
+                <rect :x="tx(i)-barWidth" :y="ty(p.hit)" :width="barWidth" :height="168-ty(p.hit)" rx="2" fill="var(--ink)" />
+                <rect :x="tx(i)" :y="ty(p.cleaned)" :width="barWidth" :height="168-ty(p.cleaned)" rx="2" fill="var(--aqua)" />
+              </g>
+            </g>
+            <g v-else class="draw-lines">
+              <path v-if="trend.length > 1" :d="lines.hit + ' V168 H' + tx(0) + ' Z'" fill="url(#mtArea)" />
+              <path :d="lines.hit" stroke="var(--ink)" stroke-width="2.4" fill="none" />
+              <path :d="lines.cleaned" stroke="var(--aqua)" stroke-dasharray="5 3" stroke-width="2" fill="none" />
+              <g v-for="(p, i) in trend" :key="p.date">
+                <template v-if="trend.length <= 14 || hoverIdx === i">
+                  <circle :cx="tx(i)" :cy="ty(p.hit)" :r="hoverIdx === i ? 5 : 3" fill="var(--ink)" stroke="var(--panel)" stroke-width="1.5" />
+                  <circle :cx="tx(i)" :cy="ty(p.cleaned)" :r="hoverIdx === i ? 4 : 2" fill="var(--aqua)" stroke="var(--panel)" stroke-width="1" />
+                </template>
+              </g>
+            </g>
             <g v-for="(p, i) in trend" :key="p.date">
-              <circle :cx="tx(i)" :cy="ty(p.hit)" :r="hoverIdx === i ? 5.5 : 3.2" fill="#ffffff" stroke="#5375db" stroke-width="2.3" />
-              <circle :cx="tx(i)" :cy="ty(p.cleaned)" :r="hoverIdx === i ? 5.5 : 3.2" fill="#ffffff" stroke="#28a693" stroke-width="2.3" />
-              <text v-if="i % Math.max(1, Math.ceil(trend.length / 7)) === 0 || i === trend.length - 1" :x="tx(i)" y="190" text-anchor="middle">{{ p.date }}</text>
+              <line v-if="hoverIdx===i" :x1="tx(i)" :x2="tx(i)" y1="0" y2="168" stroke="var(--dim)" opacity=".45" stroke-dasharray="3 3" />
+              <text v-if="showDate(i)" :x="tx(i)" y="190" text-anchor="middle">{{ p.date }}</text>
               <rect
-                :x="tx(i) - (600 / Math.max(1, trend.length)) / 2"
+                :x="i * stepX"
                 y="0"
-                :width="600 / Math.max(1, trend.length)"
+                :width="stepX"
                 height="175"
                 fill="transparent"
-                @mouseenter="hoverIdx = i"
+                @pointerenter="hoverIdx = i" @click="hoverIdx = i"
               />
             </g>
           </svg>
@@ -202,49 +257,35 @@ const riskDist = computed(() => {
           </div>
         </div>
         <div v-else class="empty-state">暂无趋势数据</div>
+    </section>
+    <section class="card risk-panel">
+      <div class="risk-head">
+        <h2>风险等级分布</h2>
+        <button aria-label="查看命中任务" title="查看命中任务" @click="emit('navigate','tasks',{ ...range, metric:'HIT' })"><ArrowUpRight /></button>
       </div>
-
-      <div class="card" style="display: flex; flex-direction: column;">
-        <h2 style="margin: 0 0 8px; font-size: 15.5px;">风险等级分布 & 高频字段</h2>
-        <div class="donut-wrap">
-          <div class="donut-ring" :style="{ background: riskDist.bg }">
-            <div class="donut-hole">
-              <strong>{{ riskDist.total }}</strong>
-              <span>命中文件</span>
-            </div>
-          </div>
-          <div class="donut-legend">
-            <div v-for="item in riskDist.items" :key="item.label" class="legend-row">
-              <i class="dot" :style="{ background: item.color }" />
-              <span>{{ item.label }}</span>
-              <b>{{ item.count }}</b>
-            </div>
-          </div>
-        </div>
-
-        <div v-if="stats?.fieldDistribution?.length" style="margin-top: 8px; padding-top: 12px; border-top: 1px solid var(--line);">
-          <div style="font-size: 12px; color: var(--dim); margin-bottom: 10px;">高频检出元数据类别（清理 / 残留）</div>
-          <div v-for="f in stats.fieldDistribution.slice(0, 4)" :key="f.fieldKey" class="bar-row">
-            <span>{{ f.fieldLabel }}</span>
-            <div class="bar-track">
-              <div class="bar-clean" :style="{ width: f.hitCount ? `${(f.cleanedCount / f.hitCount) * 100}%` : '0%' }" />
-              <div class="bar-left" :style="{ width: f.hitCount ? `${(f.residualCount / f.hitCount) * 100}%` : '0%' }" />
-            </div>
-            <span style="text-align: right; color: var(--dim);">{{ f.cleanedCount }}/{{ f.hitCount }}</span>
-          </div>
+      <div class="risk-total">
+        <strong>{{ riskTotal.toLocaleString() }}</strong> 个风险文件
+        <div class="bar-track" aria-hidden="true">
+          <i v-for="item in riskDist" :key="item.label" :style="{flex:item.count, background:item.color}" />
         </div>
       </div>
-    </div>
-
+      <div class="risk-tiles">
+        <div v-for="item in riskDist" :key="item.label">
+          <span><i class="dot" :style="{background:item.color}" />{{ item.label }}</span>
+          <strong>{{ item.count }}</strong>
+          <small>{{ riskTotal ? ((item.count ?? 0) * 100 / riskTotal).toFixed(1) + '%' : '—' }}</small>
+        </div>
+      </div>
+    </section>
     <div class="card card-table recent-tasks">
       <div class="card-head">
         <h2>最近清理任务</h2>
-        <button class="btn btn-ghost btn-sm" @click="emit('navigate', 'tasks')">
+        <button class="btn btn-ghost btn-sm" @click="emit('navigate', 'tasks', { ...range })">
           全部记录 <ArrowRight />
         </button>
       </div>
       <div class="table-wrap">
-        <table>
+        <table class="task-table">
           <thead>
             <tr>
               <th>任务编号</th>
@@ -259,10 +300,10 @@ const riskDist = computed(() => {
             </tr>
           </thead>
           <tbody>
-            <tr v-for="t in recentTasks" :key="t.id" class="clickable" @click="emit('open-task', t.id)">
+            <tr v-for="t in recentTasks" :key="t.id" class="clickable" @click="emit('open-task', t.id, { ...range })">
               <td class="mono code-link">{{ t.displayId }}</td>
-              <td>{{ formatTime(t.completedAt) }}</td>
-              <td>{{ t.userDisplayName }} <span style="color: var(--dim);">({{ t.username }})</span></td>
+              <td :title="formatTime(t.completedAt)">{{ formatTime(t.completedAt).slice(5) }}</td>
+              <td>{{ t.username }}</td>
               <td><span class="pill pill-muted">{{ t.primaryFormat }}</span></td>
               <td class="mono">v{{ t.ruleVersionNumber }}</td>
               <td>{{ t.scannedFiles }} / {{ t.hitFiles }} / {{ t.cleanedFiles }}</td>
@@ -272,7 +313,7 @@ const riskDist = computed(() => {
                 </span>
               </td>
               <td><span class="pill" :class="statusClass(t.primaryStatus)">{{ statusLabel(t.primaryStatus) }}</span></td>
-              <td><ChevronRight style="color: var(--dim);" /></td>
+              <td><button class="detail-link" @click.stop="emit('open-task', t.id, { ...range })">详情<ChevronRight /></button></td>
             </tr>
             <tr v-if="!recentTasks.length && !loading">
               <td colspan="9" class="empty-state">暂无任务记录，使用桌面端登录后清理文件即可同步上报。</td>
@@ -281,5 +322,134 @@ const riskDist = computed(() => {
         </table>
       </div>
     </div>
+    <section class="card card-table fields">
+      <div class="card-head"><h2>高频字段</h2><span>已清理 / 命中</span></div>
+      <div v-if="!stats.fieldDistribution?.length" class="empty-state">该时段没有字段统计</div>
+      <div v-for="f in stats.fieldDistribution.slice(0, 5)" :key="f.fieldKey" class="bar-row">
+        <span>{{ f.fieldLabel }}</span>
+        <strong>{{ f.cleanedCount }} / {{ f.hitCount }}</strong>
+        <div class="bar-track">
+          <div class="bar-clean" :style="{width: f.hitCount ? (f.cleanedCount / f.hitCount * 100)+'%' : '0%'}" />
+          <div class="bar-left" :style="{width: f.hitCount ? (f.residualCount / f.hitCount * 100)+'%' : '0%'}" />
+        </div>
+      </div>
+    </section>
+    </div>
+    </template>
   </div>
 </template>
+
+<style scoped>
+.heading, .period, .summary, .summary button, .summary strong, .plot-head, .plot-head span, .risk-head, .risk-tiles span {
+  display: flex; align-items: center; gap: 8px;
+}
+.heading { flex-wrap: wrap; gap: 16px; }
+.period { margin: 0; padding-left: 16px; border-left: 1px solid var(--line-strong); font-size: 13px; color: var(--dim); }
+.custom-range { margin: 0 0 18px; animation: fadeUp .25s var(--ease); }
+.summary { border: 1px solid var(--line); background: var(--panel); border-radius: var(--radius); min-height: 56px;
+  padding: 9px 24px; margin-bottom: 20px; gap: 2.6vw; font-size: 13px; color: var(--dim); }
+.summary strong, .summary b, .summary button { color: var(--text); }
+.summary b { margin-left: 4px; }
+.summary strong { border-right: 1px solid var(--line); padding-right: 2.6vw; font-size: 14px; }
+.summary button { margin-left: auto; font-weight: 600; padding: 6px; }
+.summary button:hover { color: var(--accent); }
+.summary button :last-child { transition: transform .25s var(--spring); }
+.summary button:hover :last-child { transform: translate(2px,-2px); }
+.dashboard-grid { display: grid; grid-template-columns: minmax(0,2.22fr) minmax(315px,1fr); gap: 20px; align-items: start; }
+.trend-panel { align-self: stretch; display: flex; flex-direction: column; }
+.trend-panel .kpi-grid { gap: 0; margin: 0; border-bottom: 1px solid var(--line); }
+.trend-panel .kpi-card {
+  padding: 20px clamp(14px,1.6vw,26px); border: 0; box-shadow: none; border-radius: 0;
+  position: relative; background: transparent; overflow-wrap: anywhere; transform: none;
+}
+.trend-panel .kpi-card + .kpi-card { border-left: 1px solid var(--line); }
+.kpi-card::after, .kpi-card::before { content: ''; position: absolute; inset: 0; pointer-events: none; }
+.kpi-card::before { background: linear-gradient(transparent,var(--focus)); opacity: 0; transition: opacity .28s; }
+.kpi-card::after { top: auto; height: 3px; background: var(--ink); transform: scaleX(0); transition: transform .32s var(--spring); }
+.kpi-card:is(:hover,:focus-visible)::after { transform: scaleX(1); }
+.kpi-card:is(:hover,:focus-visible)::before { opacity: .63; }
+.kpi-card:focus-visible { outline-offset: -4px; }
+.kpi-top { justify-content: flex-start; gap: 8px; font-size: 13px; font-weight: 600; }
+.kpi-top svg:last-child { margin-left: auto; opacity: 0; transform: translate(-4px,4px); transition: .26s var(--ease); }
+.kpi-card:is(:hover,:focus-visible) .kpi-top { color: var(--accent); }
+.kpi-card:is(:hover,:focus-visible) svg:last-child { opacity: 1; transform: none; }
+.kpi-value { font-size: clamp(28px,2.6vw,40px); }
+.plot-head { margin: 18px 24px 4px; font-size: 12px; color: var(--dim); gap: 16px; }
+.plot-head h2 { color: var(--text); margin-right: auto; }
+h2 { font-size: 16px; margin: 0; }
+.plot-switch { border: 1px solid var(--line); border-radius: 11px; padding: 3px; }
+.plot-switch[data-ready]::before { border-radius: 8px; }
+.plot-switch button { display: grid; place-items: center; padding: 5px 8px; }
+.chart-plot { position: relative; padding: 18px 20px 20px; margin-block: auto; }
+.chart-plot svg { display: block; width: 100%; max-height: 310px; }
+.chart-plot text { fill: var(--dim); font-size: 10px; }
+.chart-tip { position: absolute; top: 0; left: 50%; transform: translateX(-50%); white-space: nowrap; font-size: 12px;
+  background: var(--panel); box-shadow: 0 4px 20px #10182a21; padding: 7px 12px; border-radius: 16px; pointer-events: none; }
+.draw-bars { transform-origin: 0 168px; animation: grow .42s var(--ease); }
+.draw-lines { animation: reveal .58s var(--ease); }
+.risk-panel { align-self:stretch; display:flex; flex-direction:column; padding:22px; gap:20px; }
+.risk-head { justify-content:space-between; }
+.risk-head button { display:grid; place-items:center; width:32px; height:32px; border-radius:50%; background:var(--rail); }
+.risk-head button:hover { color:var(--accent); transform:translate(1px,-1px); }
+.risk-total { color:var(--dim); font-size:13px; margin:auto 0; }
+.risk-total strong { font-size:36px; color:var(--text); margin-right:5px; }
+.risk-total .bar-track { height:12px; margin-top:12px; }
+.risk-tiles { flex:1; display:grid; }
+.risk-tiles > div { display:grid; grid-template-columns:1fr auto 65px; align-items:center; padding:13px 0; border-top:1px solid var(--line); }
+.risk-tiles small { text-align:right; color:var(--dim); font-size:13px; }
+.risk-tiles strong { font-size:18px; }
+.fields .card-head { min-height: 60px; color: var(--dim); font-size: 12px; }
+.fields h2 { color: var(--text); }
+.bar-row { display: grid; grid-template-columns: 1fr auto; gap: 9px; margin: 17px 21px; font-size: 13px; }
+.bar-row strong { color: var(--text-soft); font-weight: 550; }
+.bar-track { grid-column: 1/-1; background: var(--rail); display: flex; height: 6px; border-radius: 6px; overflow: hidden;
+  transform-origin: left; animation: fill-bar .52s var(--ease); }
+.bar-clean { background: var(--ink); }
+.bar-left { background: #ffb856; }
+.recent-tasks .task-table :is(td,th) { padding-inline: 10px; }
+.recent-tasks .task-table :is(td,th):first-child { padding-left: 20px; }
+@keyframes fill-bar { from { transform: scaleX(.1); } }
+@keyframes reveal { from { clip-path: inset(0 100% 0 0); } to { clip-path: inset(0); } }
+@keyframes grow { from { transform: scaleY(.22); opacity: .3; } }
+@media(max-width: 1270px) {
+  .recent-tasks tr > :nth-child(5) { display: none; }
+  .risk-panel { padding: 18px; }
+}
+@media(max-width: 1080px) {
+  .dashboard-grid { grid-template-columns: minmax(0,1fr) minmax(0,1fr); }
+  .trend-panel, .recent-tasks { grid-column: 1/-1; }
+  .trend-panel .kpi-grid { grid-template-columns: repeat(4,minmax(0,1fr)); }
+  .risk-panel { min-height: 310px; grid-row: 2; }
+  .fields { grid-row: 2; }
+}
+@media(max-width: 720px) {
+  .heading { gap: 4px 14px; }
+  .period { padding: 0; border: 0; font-size: 12px; }
+  .summary { flex-wrap: wrap; gap: 10px 16px; padding: 12px 15px; font-size: 12px; margin-bottom: 14px; }
+  .summary strong { border: 0; }
+  .summary span { order: 1; }
+  .summary button { padding: 0; }
+  .dashboard-grid { grid-template-columns: minmax(0,1fr); gap: 14px; }
+  .fields { grid-row: auto; }
+  .risk-panel { min-height:0; gap:14px; }
+  .trend-panel .kpi-grid { grid-template-columns: repeat(2,minmax(0,1fr)); }
+  .trend-panel .kpi-card { padding: 13px; }
+  .trend-panel .kpi-card:nth-child(3) { border-left: 0; }
+  .trend-panel .kpi-card:nth-child(n+3) { border-top: 1px solid var(--line); }
+  .kpi-value { font-size: 25px; }
+  .kpi-hint { font-size: 11px; }
+  .plot-head { flex-wrap: wrap; gap: 9px; margin: 13px; }
+  .plot-head h2 { font-size: 14px; }
+  .plot-head span { gap: 4px; font-size: 11px; }
+  .plot-switch button { padding: 5px; }
+  .chart-plot { padding: 10px; }
+  .chart-plot text { font-size: 19px; }
+  .chart-tip { font-size: 11px; }
+  .recent-tasks .task-table :is(td,th) { padding-inline: 6px; }
+  .head-actions .btn { padding-inline: 12px; }
+}
+@media(max-width: 410px) {
+  .range-picker button { font-size: 12px; padding-inline: 7px; }
+  .risk-panel { padding: 14px; }
+}
+</style>

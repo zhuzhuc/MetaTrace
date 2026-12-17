@@ -1,6 +1,9 @@
 <script setup lang="ts">
 import { onMounted, ref } from 'vue'
 import { Download, RefreshCw, Search, ShieldAlert, AlertCircle, X, ExternalLink } from 'lucide-vue-next'
+import { vGlide } from '../utils/glide'
+import DateFields from './DateFields.vue'
+import { bounds, dateError, recent } from '../utils/calendar'
 import { api, ApiError } from '../api/client'
 import type { AuditEvent } from '../types'
 import { actionLabel, formatTime, roleClass } from '../utils/format'
@@ -8,7 +11,7 @@ import { actionLabel, formatTime, roleClass } from '../utils/format'
 const emit = defineEmits<{
   (e: 'toast', msg: string, ok?: boolean): void
   (e: 'jump-task', taskId: number): void
-  (e: 'jump-rules'): void
+  (e: 'jump-rules', version: number): void
 }>()
 
 const category = ref('')
@@ -27,25 +30,37 @@ const totalPages = ref(0)
 const showExportModal = ref(false)
 const exporting = ref(false)
 
+const range = ref({ start: '', end: '' })
+let requestId = 0
+function filters() {
+  return {
+    category: category.value, actor: actor.value.trim(), action: action.value,
+    outcome: outcome.value, ...bounds(range.value)
+  }
+}
+const snapshot = ref(filters())
+
 async function load() {
-  loading.value = true
-  error.value = ''
+  const id = ++requestId
+  error.value = dateError(range.value)
+  loading.value = !error.value
+  if (error.value) return false
   try {
-    const res = await api.auditEvents({
-      category: category.value,
-      actor: actor.value,
-      action: action.value,
-      outcome: outcome.value,
-      page: page.value,
-      size,
-    })
+    const query = filters()
+    const res = await api.auditEvents({ ...query, page: page.value, size })
+    if (id !== requestId) return false
+    snapshot.value = query
     events.value = res.items
     total.value = res.total
     totalPages.value = res.totalPages
+    return true
   } catch (e) {
+    if (id !== requestId) return false
+    events.value = []
+    total.value = totalPages.value = 0
     error.value = e instanceof ApiError ? e.message : '加载审计日志失败'
   } finally {
-    loading.value = false
+    if (id === requestId) loading.value = false
   }
 }
 
@@ -55,21 +70,25 @@ function switchCategory(cat: string) {
   load()
 }
 
+async function prepareExport() {
+  page.value = 0
+  if (await load()) {
+    if (total.value === 0) emit('toast', '没有符合条件的审计事件', false)
+    else showExportModal.value = true
+  }
+}
+
 async function confirmExport() {
+  if (exporting.value) return
   exporting.value = true
   error.value = ''
   try {
-    const csv = await api.exportAuditCsv({
-      category: category.value,
-      actor: actor.value,
-      action: action.value,
-      outcome: outcome.value,
-    })
+    const csv = await api.exportAuditCsv(snapshot.value)
     const blob = new Blob([csv], { type: 'text/csv;charset=utf-8' })
     const url = URL.createObjectURL(blob)
     const a = document.createElement('a')
     a.href = url
-    a.download = `metatrace-audit-${new Date().toISOString().slice(0, 10)}.csv`
+    a.download = `metatrace-audit-${recent(1).end}.csv`
     document.body.appendChild(a)
     a.click()
     a.remove()
@@ -94,7 +113,7 @@ function handleTargetClick(e: AuditEvent) {
   if (e.targetType === 'TASK' && e.targetId && /^\d+$/.test(e.targetId)) {
     emit('jump-task', Number(e.targetId))
   } else if (e.targetType === 'RULE_VERSION') {
-    emit('jump-rules')
+    emit('jump-rules', Number(e.targetId?.replace(/^v/, '')))
   }
 }
 
@@ -109,13 +128,13 @@ onMounted(load)
         <p class="page-sub">独立审阅全部登录事件、账号管理、规则发布、任务上报与越权拦截记录。审计日志不可改写或删除。</p>
       </div>
       <div class="head-actions">
-        <div class="seg-tabs">
-          <button :class="{ active: category === '' }" @click="switchCategory('')">全部日志</button>
-          <button :class="{ active: category === 'LOGIN' }" @click="switchCategory('LOGIN')">登录日志</button>
-          <button :class="{ active: category === 'OPERATION' }" @click="switchCategory('OPERATION')">操作审计</button>
+        <div v-glide class="seg-tabs glide" role="group" aria-label="审计分类">
+          <button :aria-pressed="category === ''" @click="switchCategory('')">全部日志</button>
+          <button :aria-pressed="category === 'LOGIN'" @click="switchCategory('LOGIN')">登录日志</button>
+          <button :aria-pressed="category === 'OPERATION'" @click="switchCategory('OPERATION')">操作审计</button>
         </div>
         <button class="btn" :disabled="loading" @click="load"><RefreshCw /> 刷新</button>
-        <button class="btn btn-primary" @click="showExportModal = true"><Download /> 导出审计报告</button>
+        <button class="btn btn-primary" :disabled="loading || exporting" @click="prepareExport"><Download /> 导出审计报告</button>
       </div>
     </div>
 
@@ -123,6 +142,7 @@ onMounted(load)
 
     <div class="card card-table">
       <div class="toolbar">
+        <DateFields v-model="range" />
         <div class="search-box">
           <Search />
           <input v-model="actor" placeholder="按操作者账号筛选" @keyup.enter="page = 0; load()" />
@@ -152,7 +172,8 @@ onMounted(load)
         <button class="btn btn-primary btn-sm" @click="page = 0; load()">筛选</button>
       </div>
 
-      <div class="table-wrap">
+      <div v-if="loading" class="empty-state" role="status">正在加载审计日志…</div>
+      <div v-else-if="!error || events.length" class="table-wrap">
         <table>
           <thead>
             <tr>
@@ -183,10 +204,10 @@ onMounted(load)
                 >
                   {{ e.targetType }}:{{ e.targetId }} <ExternalLink style="width: 13px; height: 13px;" />
                 </button>
-                <span v-else class="mono" style="color: var(--dim);">{{ e.targetType ? `${e.targetType}:${e.targetId || '—'}` : '—' }}</span>
+                <span v-else class="mono" style="color: var(--dim); max-width:180px; display:block; white-space:normal; overflow-wrap:anywhere">{{ e.targetType ? `${e.targetType}:${e.targetId || '—'}` : '—' }}</span>
               </td>
-              <td><span class="pill" :class="outcomeClass(e.outcome)">{{ e.outcome }}</span></td>
-              <td style="max-width: 340px; white-space: normal; line-height: 1.4;">{{ e.reason || '—' }}</td>
+              <td><span class="pill" :class="outcomeClass(e.outcome)">{{ { SUCCESS: '成功', FAILURE: '失败', DENIED: '拒绝' }[e.outcome] || e.outcome }}</span></td>
+              <td style="min-width: 155px; max-width: 340px; white-space: normal; overflow-wrap:anywhere; line-height: 1.5;">{{ e.reason || '—' }}</td>
               <td class="mono" style="color: var(--dim);">{{ e.ipAddress || '—' }}</td>
             </tr>
             <tr v-if="!events.length && !loading">
@@ -218,11 +239,14 @@ onMounted(load)
             将按当前筛选条件导出约 <strong>{{ total }}</strong> 条审计事件为防公式注入的 UTF-8 CSV 文件。导出行为本身会自动记录审计事件（操作人、时间、范围与条数）。
           </div>
         </div>
+        <div v-if="error" role="alert" class="alert alert-error">{{ error }}</div>
         <div class="detail-kv">
-          <div class="detail-item"><span>日志分类</span><strong>{{ category || '全部' }}</strong></div>
-          <div class="detail-item"><span>操作者筛选</span><strong>{{ actor || '全部' }}</strong></div>
-          <div class="detail-item"><span>动作筛选</span><strong>{{ action ? actionLabel(action) : '全部' }}</strong></div>
-          <div class="detail-item"><span>结果筛选</span><strong>{{ outcome || '全部' }}</strong></div>
+          <div class="detail-item"><span>开始日期（北京时间）</span><strong>{{ snapshot.from?.slice(0,10) || '不限' }}</strong></div>
+          <div class="detail-item"><span>结束日期（北京时间）</span><strong>{{ snapshot.to?.slice(0,10) || '不限' }}</strong></div>
+          <div class="detail-item"><span>日志分类</span><strong>{{ snapshot.category || '全部' }}</strong></div>
+          <div class="detail-item"><span>操作者筛选</span><strong>{{ snapshot.actor || '全部' }}</strong></div>
+          <div class="detail-item"><span>动作筛选</span><strong>{{ snapshot.action ? actionLabel(snapshot.action) : '全部' }}</strong></div>
+          <div class="detail-item"><span>结果筛选</span><strong>{{ snapshot.outcome || '全部' }}</strong></div>
         </div>
         <div class="modal-foot">
           <button class="btn" @click="showExportModal = false">取消</button>

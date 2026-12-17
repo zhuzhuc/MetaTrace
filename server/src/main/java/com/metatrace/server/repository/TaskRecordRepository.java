@@ -23,6 +23,11 @@ public interface TaskRecordRepository extends JpaRepository<TaskRecord, Long> {
                OR LOWER(t.userDisplayName) LIKE LOWER(CONCAT('%', :q, '%'))
                OR LOWER(t.primaryFormat) LIKE LOWER(CONCAT('%', :q, '%')))
           AND (:format IS NULL OR t.primaryFormat = :format)
+          AND (:metric IS NULL
+               OR (:metric = 'SCANNED' AND t.scannedFiles > 0)
+               OR (:metric = 'HIGH_BEFORE' AND t.highRiskBefore > 0)
+               OR (:metric = 'HIGH_AFTER' AND t.highRiskAfter > 0)
+               OR (:metric = 'HIT' AND t.hitFiles > 0))
           AND (:risk IS NULL OR t.primaryRiskBefore = :risk)
           AND (:status IS NULL OR t.primaryStatus = :status)
           AND (:ruleVersion IS NULL OR t.ruleVersionNumber = :ruleVersion)
@@ -35,6 +40,7 @@ public interface TaskRecordRepository extends JpaRepository<TaskRecord, Long> {
         @Param("username") String username,
         @Param("q") String q,
         @Param("format") String format,
+        @Param("metric") String metric,
         @Param("risk") String risk,
         @Param("status") String status,
         @Param("ruleVersion") Integer ruleVersion,

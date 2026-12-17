@@ -64,8 +64,8 @@ async function submitPassword() {
   <div>
     <div class="page-head">
       <div>
-        <h1>个人中心</h1>
-        <p class="page-sub">查看当前身份与权限范围、更新个人资料或修改登录密码。</p>
+        <h1>{{ user.mustChangePassword ? '修改初始密码' : '个人中心' }}</h1>
+        <p v-if="!user.mustChangePassword" class="page-sub">查看当前身份与权限范围、更新个人资料或修改登录密码。</p>
       </div>
     </div>
 
@@ -74,8 +74,8 @@ async function submitPassword() {
       <span><strong>首次登录安全提示：</strong>您当前使用的是初始或管理员重置密码，请先在下方完成密码修改，修改后需重新登录方可访问全部业务功能。</span>
     </div>
 
-    <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 18px; align-items: start;">
-      <div class="card">
+    <div class="profile-grid" :class="{ forced: user.mustChangePassword }">
+      <div v-if="!user.mustChangePassword" class="card">
         <div style="display: flex; align-items: center; gap: 10px; margin-bottom: 16px;">
           <User style="color: var(--accent);" />
           <h2 style="margin: 0; font-size: 16px;">基本资料</h2>
@@ -89,16 +89,16 @@ async function submitPassword() {
           </div>
           <div class="form-group">
             <label class="field-label">显示姓名</label>
-            <input v-model="displayName" class="input" style="width: 100%;" :disabled="props.user.mustChangePassword" />
+            <input v-model="displayName" maxlength="64" class="input" style="width: 100%;" :disabled="props.user.mustChangePassword" />
           </div>
           <div class="form-row">
             <div class="form-group">
               <label class="field-label">所属部门</label>
-              <input v-model="department" class="input" style="width: 100%;" :disabled="props.user.mustChangePassword" />
+              <input v-model="department" maxlength="64" class="input" style="width: 100%;" :disabled="props.user.mustChangePassword" />
             </div>
             <div class="form-group">
               <label class="field-label">工作邮箱</label>
-              <input v-model="email" class="input" style="width: 100%;" :disabled="props.user.mustChangePassword" />
+              <input v-model="email" maxlength="128" class="input" style="width: 100%;" :disabled="props.user.mustChangePassword" />
             </div>
           </div>
           <div style="font-size: 12px; color: var(--dim); margin-bottom: 14px;">
@@ -121,15 +121,15 @@ async function submitPassword() {
         <form @submit.prevent="submitPassword">
           <div class="form-group">
             <label class="field-label">当前密码</label>
-            <input v-model="currentPwd" type="password" class="input" style="width: 100%;" required />
+            <input v-model="currentPwd" autocomplete="current-password" type="password" class="input" style="width: 100%;" required />
           </div>
           <div class="form-group">
             <label class="field-label">新密码（8-64位，需同时包含字母和数字）</label>
-            <input v-model="newPwd" type="password" class="input" style="width: 100%;" required />
+            <input v-model="newPwd" autocomplete="new-password" maxlength="64" minlength="8" type="password" class="input" style="width: 100%;" required />
           </div>
           <div class="form-group">
             <label class="field-label">确认新密码</label>
-            <input v-model="confirmPwd" type="password" class="input" style="width: 100%;" required />
+            <input v-model="confirmPwd" autocomplete="new-password" maxlength="64" type="password" class="input" style="width: 100%;" required />
           </div>
           <p style="font-size: 12px; color: var(--dim); margin-top: 0;">
             修改密码后，系统将立即吊销您在 Web 端和桌面客户端的全部旧令牌，需使用新密码重新登录。
@@ -141,7 +141,7 @@ async function submitPassword() {
       </div>
     </div>
 
-    <div class="card" style="margin-top: 18px;">
+    <div v-if="!user.mustChangePassword" class="card" style="margin-top: 18px;">
       <div style="display: flex; align-items: center; gap: 8px; margin-bottom: 12px;">
         <ShieldCheck style="color: var(--green);" />
         <h2 style="margin: 0; font-size: 15px;">当前账号已授予权限点（{{ props.user.permissions.length }} 项）</h2>

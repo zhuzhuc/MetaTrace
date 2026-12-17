@@ -1,8 +1,10 @@
 <script setup lang="ts">
 import { onMounted, onUnmounted, ref, watch } from 'vue'
 import { Search, RefreshCw, ChevronRight, AlertCircle, X, FileCheck2 } from 'lucide-vue-next'
+import DateFields from './DateFields.vue'
+import { bounds, dateError } from '../utils/calendar'
 import { api, ApiError } from '../api/client'
-import type { TaskDetail, TaskListItem, UserProfile } from '../types'
+import type { AuditEvent, TaskDetail, TaskListItem, UserProfile } from '../types'
 import { formatTime, riskClass, riskLabel, statusClass, statusLabel } from '../utils/format'
 
 const props = defineProps<{
@@ -12,9 +14,12 @@ const props = defineProps<{
 }>()
 const emit = defineEmits<{ (e: 'clear-open-task'): void }>()
 
+const metric = ref(props.initialFilter?.metric ?? '')
+const range = ref({start: props.initialFilter?.start ?? '', end: props.initialFilter?.end ?? ''})
 const q = ref('')
 const filterUser = ref('')
 const format = ref('')
+const ruleVersion = ref<number | ''>('')
 const risk = ref('')
 const status = ref('')
 const page = ref(0)
@@ -28,32 +33,57 @@ const totalPages = ref(0)
 
 const detailLoading = ref(false)
 const detail = ref<TaskDetail | null>(null)
+const submission = ref<AuditEvent>()
+const auditError = ref('')
+async function showSubmission(taskId: number) {
+  auditError.value = ''
+  try {
+    const { items } = await api.auditEvents({ taskId, size: 1 })
+    if (detail.value?.summary.id !== taskId) return
+    submission.value = items[0]
+    if (!submission.value) auditError.value = '未找到上报事件'
+  } catch (e) {
+    if (detail.value?.summary.id === taskId) auditError.value = e instanceof ApiError ? e.message : '未能读取审计事件'
+  }
+}
 
+let requestId = 0
 async function load() {
-  loading.value = true
-  error.value = ''
+  const id = ++requestId
+  error.value = dateError(range.value)
+  loading.value = !error.value
+  if (error.value) { items.value = []; total.value = totalPages.value = 0; return }
   try {
     const res = await api.tasks({
+      ...bounds(range.value),
+      metric: metric.value,
       q: q.value,
       username: props.user.dataScope !== 'SELF' ? filterUser.value : undefined,
       format: format.value,
+      ruleVersion: ruleVersion.value,
       risk: risk.value,
       status: status.value,
       page: page.value,
       size,
     })
+    if (id !== requestId) return
     items.value = res.items
     total.value = res.total
     totalPages.value = res.totalPages
   } catch (e) {
+    if (id !== requestId) return
+    items.value = []
+    total.value = totalPages.value = 0
     error.value = e instanceof ApiError ? e.message : '加载任务记录失败'
   } finally {
-    loading.value = false
+    if (id === requestId) loading.value = false
   }
 }
 
 async function openDetail(id: number) {
   detailLoading.value = true
+  submission.value = undefined
+  auditError.value = ''
   try {
     detail.value = await api.taskDetail(id)
   } catch (e) {
@@ -64,22 +94,17 @@ async function openDetail(id: number) {
 }
 
 function resetFilters() {
+  metric.value = ''
+  range.value = { start: '', end: '' }
   q.value = ''
   filterUser.value = ''
   format.value = ''
+  ruleVersion.value = ''
   risk.value = ''
   status.value = ''
   page.value = 0
   load()
 }
-
-watch(() => props.initialFilter, (f) => {
-  if (!f) return
-  if (f.risk !== undefined) risk.value = f.risk
-  if (f.status !== undefined) status.value = f.status
-  page.value = 0
-  load()
-}, { immediate: true })
 
 watch(() => props.openTaskId, (id) => {
   if (id) {
@@ -120,9 +145,18 @@ onUnmounted(() => window.removeEventListener('keydown', onKeydown))
 
     <div class="card card-table">
       <div class="toolbar">
+        <DateFields v-model="range" />
+        <select v-model="metric" aria-label="统计指标" class="select" @change="page = 0; load()">
+          <option value="">全部指标</option>
+          <option value="SCANNED">已扫描文件</option>
+          <option value="HIGH_BEFORE">命中高风险</option>
+          <option value="HIGH_AFTER">残留高风险</option>
+          <option value="HIT">清理率 · 全部命中</option>
+        </select>
+        <input v-model.number="ruleVersion" type="number" min="1" class="input" aria-label="规则版本" placeholder="规则版本" style="width:106px" @keyup.enter="page = 0; load()" />
         <div class="search-box">
           <Search />
-          <input v-model="q" placeholder="搜索任务 UUID / 编号 / 格式" @keyup.enter="page = 0; load()" />
+          <input v-model="q" placeholder="搜索任务 UUID / 格式" @keyup.enter="page = 0; load()" />
         </div>
         <input
           v-if="props.user.dataScope !== 'SELF'"
@@ -160,8 +194,9 @@ onUnmounted(() => window.removeEventListener('keydown', onKeydown))
         <button class="btn btn-sm" @click="resetFilters">重置</button>
       </div>
 
-      <div class="table-wrap">
-        <table>
+      <div v-if="loading || detailLoading" class="empty-state" role="status">正在加载任务…</div>
+      <div v-else-if="!error || items.length" class="table-wrap">
+        <table class="task-table">
           <thead>
             <tr>
               <th>任务编号</th>
@@ -191,9 +226,9 @@ onUnmounted(() => window.removeEventListener('keydown', onKeydown))
               <td><span class="pill" :class="riskClass(t.primaryRiskBefore)">{{ riskLabel(t.primaryRiskBefore) }}</span></td>
               <td><span :class="t.highRiskAfter > 0 ? 'pill pill-red' : 'pill pill-green'">{{ t.highRiskAfter }}</span></td>
               <td><span class="pill" :class="statusClass(t.primaryStatus)">{{ statusLabel(t.primaryStatus) }}</span></td>
-              <td><ChevronRight style="color: var(--dim);" /></td>
+              <td><button class="detail-link" @click.stop="openDetail(t.id)">详情<ChevronRight /></button></td>
             </tr>
-            <tr v-if="!items.length && !loading">
+            <tr v-if="!items.length && !loading && !error">
               <td colspan="12" class="empty-state">没有符合条件的任务记录</td>
             </tr>
           </tbody>
@@ -218,7 +253,7 @@ onUnmounted(() => window.removeEventListener('keydown', onKeydown))
             <h3>{{ detail.summary.displayId }} · 任务脱敏详情</h3>
             <span class="pill" :class="statusClass(detail.summary.primaryStatus)">{{ statusLabel(detail.summary.primaryStatus) }}</span>
           </div>
-          <button class="btn btn-ghost btn-sm" @click="detail = null"><X /></button>
+          <button class="btn btn-ghost btn-sm" aria-label="关闭" @click="detail = null"><X /></button>
         </div>
 
         <div class="detail-kv">
@@ -282,7 +317,15 @@ onUnmounted(() => window.removeEventListener('keydown', onKeydown))
           </div>
         </template>
 
+        <div v-if="submission" class="detail-item" role="status">
+          <span>上报事件 #{{ submission.id }} · {{ formatTime(submission.createdAt) }}</span>
+          <strong>{{ submission.actorUsername }} · {{ submission.reason }}</strong>
+          <span>请求编号 {{ submission.requestId || '—' }}</span>
+        </div>
+        <div v-if="auditError" role="alert" class="alert alert-error">{{ auditError }}</div>
         <div class="modal-foot">
+          <button v-if="user.permissions.includes('audit:read')" class="btn btn-ghost"
+                  @click="showSubmission(detail.summary.id)">查看上报事件</button>
           <button class="btn" @click="detail = null">关闭</button>
         </div>
       </div>

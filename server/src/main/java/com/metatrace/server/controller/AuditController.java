@@ -30,13 +30,14 @@ public class AuditController {
         @RequestParam(required = false) String actor,
         @RequestParam(required = false) String action,
         @RequestParam(required = false) String outcome,
+        @RequestParam(required = false) Long taskId,
         @RequestParam(required = false) Instant from,
         @RequestParam(required = false) Instant to,
         @RequestParam(defaultValue = "0") int page,
         @RequestParam(defaultValue = "25") int size
     ) {
         guard.requirePermission("audit:read", "AUDIT", "events");
-        return taskService.listAuditEvents(category, actor, action, outcome, from, to, page, size);
+        return taskService.listAuditEvents(category, actor, action, outcome, taskId, from, to, page, size);
     }
 
     @PostMapping("/exports")
