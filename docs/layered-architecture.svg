@@ -1,160 +1,226 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 920 568" width="2760" height="1704" shape-rendering="geometricPrecision" text-rendering="geometricPrecision">
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 920 692" width="2760" height="2076" shape-rendering="geometricPrecision" text-rendering="geometricPrecision">
   <defs>
     <style>
       .f { font-family: -apple-system, BlinkMacSystemFont, "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", "Segoe UI", sans-serif; }
       .title { font-size: 20px; font-weight: 800; fill: #0F172A; }
-      .sub { font-size: 12.5px; font-weight: 500; fill: #334155; }
-      .lzh { font-size: 14px; font-weight: 800; fill: #FFFFFF; }
-      .len { font-size: 11px; font-weight: 600; fill: #E2E8F0; }
-      .ct { font-size: 13px; font-weight: 700; fill: #0F172A; }
-      .cs { font-size: 11.5px; font-weight: 500; fill: #1E293B; }
-      .warn { font-size: 12px; font-weight: 800; fill: #B91C1C; }
+      .sub { font-size: 12px; font-weight: 500; fill: #334155; }
+      .ltag { font-size: 14px; font-weight: 800; fill: #1E293B; }
+      .colt { font-size: 12.8px; font-weight: 800; fill: #1E293B; }
+      .bt { font-size: 12.2px; font-weight: 700; fill: #0F172A; }
+      .bs { font-size: 11.2px; font-weight: 500; fill: #1E293B; }
+      .big { font-size: 15px; font-weight: 800; fill: #0F172A; }
+      .vert { font-size: 13px; font-weight: 800; fill: #1E293B; }
     </style>
-    <marker id="aS" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto"><path d="M 1 1.5 L 8.5 5 L 1 8.5 Z" fill="#475569"/></marker>
+    <marker id="aDn" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto">
+      <path d="M 1 1.5 L 8.5 5 L 1 8.5 Z" fill="#334155"/>
+    </marker>
+    <marker id="aUp" viewBox="0 0 10 10" refX="2" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto">
+      <path d="M 9 1.5 L 1.5 5 L 9 8.5 Z" fill="#334155"/>
+    </marker>
   </defs>
 
-  <rect width="920" height="568" rx="14" fill="#FFFFFF" stroke="#CBD5E1" stroke-width="1.5"/>
-  <text x="24" y="34" class="f title">净迹 MetaTrace · 五层系统架构与严格单向依赖图</text>
-  <text x="896" y="34" text-anchor="end" class="f sub">依赖只允许向下 · 层间只靠契约相连 · 禁止跨层与反向引用</text>
+  <!-- Canvas -->
+  <rect width="920" height="692" rx="14" fill="#FFFFFF" stroke="#CBD5E1" stroke-width="1.5"/>
+  <text x="24" y="34" class="f title">净迹 MetaTrace · 五层系统分层架构图</text>
+  <text x="896" y="34" text-anchor="end" class="f sub">单向分层依赖 · 业务按域拆分 · 原件与原值绝不出本机</text>
   <line x1="24" y1="48" x2="896" y2="48" stroke="#E2E8F0" stroke-width="1.5"/>
 
-  <!-- Layer 1: Presentation -->
-  <g transform="translate(24, 62)">
-    <rect width="772" height="78" rx="10" fill="#EFF6FF" stroke="#93C5FD" stroke-width="1.5"/>
-    <rect width="122" height="78" rx="10" fill="#2563EB"/><rect x="112" width="10" height="78" fill="#2563EB"/>
-    <text x="61" y="36" text-anchor="middle" class="f lzh">表现层</text>
-    <text x="61" y="55" text-anchor="middle" class="f len">Presentation</text>
-    <rect x="136" y="11" width="148" height="56" rx="8" fill="#FFFFFF" stroke="#60A5FA" stroke-width="1.4"/>
-    <text x="210" y="34" text-anchor="middle" class="f ct">JavaFX 21 桌面</text>
-    <text x="210" y="54" text-anchor="middle" class="f cs">导入/遮罩/对比</text>
-    <rect x="294" y="11" width="148" height="56" rx="8" fill="#FFFFFF" stroke="#60A5FA" stroke-width="1.4"/>
-    <text x="368" y="34" text-anchor="middle" class="f ct">本地清理引擎</text>
-    <text x="368" y="54" text-anchor="middle" class="f cs">OOXML/PDF/EXIF</text>
-    <rect x="452" y="11" width="148" height="56" rx="8" fill="#FFFFFF" stroke="#60A5FA" stroke-width="1.4"/>
-    <text x="526" y="34" text-anchor="middle" class="f ct">Vue 3 管理端</text>
-    <text x="526" y="54" text-anchor="middle" class="f cs">看板/规则/用户/审计</text>
-    <rect x="610" y="11" width="150" height="56" rx="8" fill="#FFFFFF" stroke="#60A5FA" stroke-width="1.4"/>
-    <text x="685" y="34" text-anchor="middle" class="f ct">Web 文件工作台</text>
-    <text x="685" y="54" text-anchor="middle" class="f cs">本地 ≤20MB 不上报</text>
-  </g>
-  <path d="M 410 140 L 410 156" stroke="#475569" stroke-width="2.2" marker-end="url(#aS)"/>
+  <!-- Subtle Horizontal Dashed Layer Dividers (matching reference style) -->
+  <line x1="24" y1="131" x2="896" y2="131" stroke="#CBD5E1" stroke-width="1.2" stroke-dasharray="4 4"/>
+  <line x1="24" y1="377" x2="896" y2="377" stroke="#CBD5E1" stroke-width="1.2" stroke-dasharray="4 4"/>
+  <line x1="24" y1="457" x2="896" y2="457" stroke="#CBD5E1" stroke-width="1.2" stroke-dasharray="4 4"/>
+  <line x1="24" y1="579" x2="896" y2="579" stroke="#CBD5E1" stroke-width="1.2" stroke-dasharray="4 4"/>
 
-  <!-- Layer 2: Security -->
-  <g transform="translate(24, 158)">
-    <rect width="772" height="78" rx="10" fill="#F5F3FF" stroke="#C4B5FD" stroke-width="1.5"/>
-    <rect width="122" height="78" rx="10" fill="#7C3AED"/><rect x="112" width="10" height="78" fill="#7C3AED"/>
-    <text x="61" y="36" text-anchor="middle" class="f lzh">安全鉴权层</text>
-    <text x="61" y="55" text-anchor="middle" class="f len">Spring Security</text>
-    <rect x="136" y="11" width="148" height="56" rx="8" fill="#FFFFFF" stroke="#A78BFA" stroke-width="1.4"/>
-    <text x="210" y="34" text-anchor="middle" class="f ct">JWT 实时回查</text>
-    <text x="210" y="54" text-anchor="middle" class="f cs">验签与会话活性</text>
-    <rect x="294" y="11" width="148" height="56" rx="8" fill="#FFFFFF" stroke="#A78BFA" stroke-width="1.4"/>
-    <text x="368" y="34" text-anchor="middle" class="f ct">CSRF 与来源校验</text>
-    <text x="368" y="54" text-anchor="middle" class="f cs">HttpOnly Cookie</text>
-    <rect x="452" y="11" width="148" height="56" rx="8" fill="#FFFFFF" stroke="#A78BFA" stroke-width="1.4"/>
-    <text x="526" y="34" text-anchor="middle" class="f ct">强制改密门禁</text>
-    <text x="526" y="54" text-anchor="middle" class="f cs">未改密拦截业务</text>
-    <rect x="610" y="11" width="150" height="56" rx="8" fill="#FFFFFF" stroke="#A78BFA" stroke-width="1.4"/>
-    <text x="685" y="34" text-anchor="middle" class="f ct">三权分立 RBAC</text>
-    <text x="685" y="54" text-anchor="middle" class="f cs">默认拒绝+独立审计</text>
-  </g>
-  <path d="M 410 236 L 410 252" stroke="#475569" stroke-width="2.2" marker-end="url(#aS)"/>
+  <!-- ================= ROW 1: 前端 UI ================= -->
+  <text x="68" y="92" text-anchor="middle" class="f ltag">前端 UI</text>
+  <rect x="126" y="58" width="770" height="58" rx="6" fill="#DCE7EC" stroke="#5B7382" stroke-width="1.5"/>
 
-  <!-- Layer 3: Controller -->
-  <g transform="translate(24, 254)">
-    <rect width="772" height="78" rx="10" fill="#ECFDF5" stroke="#6EE7B7" stroke-width="1.5"/>
-    <rect width="122" height="78" rx="10" fill="#059669"/><rect x="112" width="10" height="78" fill="#059669"/>
-    <text x="61" y="36" text-anchor="middle" class="f lzh">控制层</text>
-    <text x="61" y="55" text-anchor="middle" class="f len">Controller</text>
-    <rect x="136" y="11" width="116" height="56" rx="8" fill="#FFFFFF" stroke="#34D399" stroke-width="1.4"/>
-    <text x="194" y="34" text-anchor="middle" class="f ct">认证控制</text>
-    <text x="194" y="54" text-anchor="middle" class="f cs">/auth (5)</text>
-    <rect x="262" y="11" width="116" height="56" rx="8" fill="#FFFFFF" stroke="#34D399" stroke-width="1.4"/>
-    <text x="320" y="34" text-anchor="middle" class="f ct">用户角色</text>
-    <text x="320" y="54" text-anchor="middle" class="f cs">/users /roles</text>
-    <rect x="388" y="11" width="116" height="56" rx="8" fill="#FFFFFF" stroke="#34D399" stroke-width="1.4"/>
-    <text x="446" y="34" text-anchor="middle" class="f ct">规则控制</text>
-    <text x="446" y="54" text-anchor="middle" class="f cs">/rules (8)</text>
-    <rect x="514" y="11" width="116" height="56" rx="8" fill="#FFFFFF" stroke="#34D399" stroke-width="1.4"/>
-    <text x="572" y="34" text-anchor="middle" class="f ct">任务统计</text>
-    <text x="572" y="54" text-anchor="middle" class="f cs">/tasks /stats</text>
-    <rect x="640" y="11" width="120" height="56" rx="8" fill="#FFFFFF" stroke="#34D399" stroke-width="1.4"/>
-    <text x="700" y="34" text-anchor="middle" class="f ct">审计与异常</text>
-    <text x="700" y="54" text-anchor="middle" class="f cs">白名单 / 映射</text>
+  <g transform="translate(154, 69)">
+    <rect x="2" y="2" width="216" height="36" rx="5" fill="#0F172A" fill-opacity="0.06"/>
+    <rect width="216" height="36" rx="5" fill="#FFFFFF" stroke="#5B7382" stroke-width="1.3"/>
+    <text x="108" y="23" text-anchor="middle" class="f bt">JavaFX 21 桌面客户端</text>
   </g>
-  <path d="M 410 332 L 410 348" stroke="#475569" stroke-width="2.2" marker-end="url(#aS)"/>
-
-  <!-- Layer 4: Service -->
-  <g transform="translate(24, 350)">
-    <rect width="772" height="78" rx="10" fill="#FFFBEB" stroke="#FCD34D" stroke-width="1.5"/>
-    <rect width="122" height="78" rx="10" fill="#D97706"/><rect x="112" width="10" height="78" fill="#D97706"/>
-    <text x="61" y="36" text-anchor="middle" class="f lzh">业务服务层</text>
-    <text x="61" y="55" text-anchor="middle" class="f len">Service</text>
-    <rect x="136" y="11" width="116" height="56" rx="8" fill="#FFFFFF" stroke="#F59E0B" stroke-width="1.4"/>
-    <text x="194" y="34" text-anchor="middle" class="f ct">认证会话</text>
-    <text x="194" y="54" text-anchor="middle" class="f cs">锁定/轮换</text>
-    <rect x="262" y="11" width="116" height="56" rx="8" fill="#FFFFFF" stroke="#F59E0B" stroke-width="1.4"/>
-    <text x="320" y="34" text-anchor="middle" class="f ct">用户角色</text>
-    <text x="320" y="54" text-anchor="middle" class="f cs">防自毁事务</text>
-    <rect x="388" y="11" width="116" height="56" rx="8" fill="#FFFFFF" stroke="#F59E0B" stroke-width="1.4"/>
-    <text x="446" y="34" text-anchor="middle" class="f ct">规则版本</text>
-    <text x="446" y="54" text-anchor="middle" class="f cs">乐观锁/回滚</text>
-    <rect x="514" y="11" width="116" height="56" rx="8" fill="#FFFFFF" stroke="#F59E0B" stroke-width="1.4"/>
-    <text x="572" y="34" text-anchor="middle" class="f ct">任务统计</text>
-    <text x="572" y="54" text-anchor="middle" class="f cs">幂等/4.2口径</text>
-    <rect x="640" y="11" width="120" height="56" rx="8" fill="#FFFFFF" stroke="#F59E0B" stroke-width="1.4"/>
-    <text x="700" y="34" text-anchor="middle" class="f ct">审计导出</text>
-    <text x="700" y="54" text-anchor="middle" class="f cs">追溯/防注入</text>
+  <g transform="translate(403, 69)">
+    <rect x="2" y="2" width="216" height="36" rx="5" fill="#0F172A" fill-opacity="0.06"/>
+    <rect width="216" height="36" rx="5" fill="#FFFFFF" stroke="#5B7382" stroke-width="1.3"/>
+    <text x="108" y="23" text-anchor="middle" class="f bt">Vue 3 Web 管理端</text>
   </g>
-  <path d="M 410 428 L 410 444" stroke="#475569" stroke-width="2.2" marker-end="url(#aS)"/>
-
-  <!-- Layer 5: Persistence -->
-  <g transform="translate(24, 446)">
-    <rect width="772" height="68" rx="10" fill="#F1F5F9" stroke="#94A3B8" stroke-width="1.5"/>
-    <rect width="122" height="68" rx="10" fill="#334155"/><rect x="112" width="10" height="68" fill="#334155"/>
-    <text x="61" y="31" text-anchor="middle" class="f lzh">数据持久层</text>
-    <text x="61" y="50" text-anchor="middle" class="f len">Repository</text>
-    <rect x="136" y="10" width="116" height="48" rx="7" fill="#FFFFFF" stroke="#64748B" stroke-width="1.3"/>
-    <text x="194" y="31" text-anchor="middle" class="f ct">身份会话(5)</text>
-    <text x="194" y="48" text-anchor="middle" class="f cs">MySQL 8</text>
-    <rect x="262" y="10" width="116" height="48" rx="7" fill="#FFFFFF" stroke="#64748B" stroke-width="1.3"/>
-    <text x="320" y="31" text-anchor="middle" class="f ct">规则版本(3)</text>
-    <text x="320" y="48" text-anchor="middle" class="f cs">只增不可改</text>
-    <rect x="388" y="10" width="116" height="48" rx="7" fill="#FFFFFF" stroke="#64748B" stroke-width="1.3"/>
-    <text x="446" y="31" text-anchor="middle" class="f ct">任务统计(3)</text>
-    <text x="446" y="48" text-anchor="middle" class="f cs">脱敏只增</text>
-    <rect x="514" y="10" width="116" height="48" rx="7" fill="#FFFFFF" stroke="#64748B" stroke-width="1.3"/>
-    <text x="572" y="31" text-anchor="middle" class="f ct">安全审计(1)</text>
-    <text x="572" y="48" text-anchor="middle" class="f cs">只增不删</text>
-    <rect x="640" y="10" width="120" height="48" rx="7" fill="#F8FAFC" stroke="#475569" stroke-width="1.3" stroke-dasharray="4 3"/>
-    <text x="700" y="31" text-anchor="middle" class="f ct">本机隔离存</text>
-    <text x="700" y="48" text-anchor="middle" class="f cs">凭据/离线队列</text>
+  <g transform="translate(652, 69)">
+    <rect x="2" y="2" width="216" height="36" rx="5" fill="#0F172A" fill-opacity="0.06"/>
+    <rect width="216" height="36" rx="5" fill="#FFFFFF" stroke="#5B7382" stroke-width="1.3"/>
+    <text x="108" y="23" text-anchor="middle" class="f bt">Web 文件工作台 (≤20MB)</text>
   </g>
 
-  <!-- Right Cross-cutting Rail -->
-  <g transform="translate(810, 62)">
-    <rect width="86" height="452" rx="10" fill="#F8FAFC" stroke="#94A3B8" stroke-width="1.5"/>
-    <rect width="86" height="36" rx="10" fill="#1E293B"/><rect y="26" width="86" height="10" fill="#1E293B"/>
-    <text x="43" y="23" text-anchor="middle" class="f lzh" style="font-size:13px;">横切底线</text>
-    <rect x="8" y="48" width="70" height="68" rx="7" fill="#FFFFFF" stroke="#CBD5E1" stroke-width="1.3"/>
-    <text x="43" y="74" text-anchor="middle" class="f ct">隐私红线</text>
-    <text x="43" y="96" text-anchor="middle" class="f cs">不出本机</text>
-    <rect x="8" y="128" width="70" height="68" rx="7" fill="#FFFFFF" stroke="#CBD5E1" stroke-width="1.3"/>
-    <text x="43" y="154" text-anchor="middle" class="f ct">三权分立</text>
-    <text x="43" y="176" text-anchor="middle" class="f cs">默认拒绝</text>
-    <rect x="8" y="208" width="70" height="68" rx="7" fill="#FFFFFF" stroke="#CBD5E1" stroke-width="1.3"/>
-    <text x="43" y="234" text-anchor="middle" class="f ct">原子审计</text>
-    <text x="43" y="256" text-anchor="middle" class="f cs">同事务滚</text>
-    <rect x="8" y="288" width="70" height="68" rx="7" fill="#FFFFFF" stroke="#CBD5E1" stroke-width="1.3"/>
-    <text x="43" y="314" text-anchor="middle" class="f ct">幂等并发</text>
-    <text x="43" y="336" text-anchor="middle" class="f cs">防覆写409</text>
-    <rect x="8" y="368" width="70" height="72" rx="7" fill="#FFFFFF" stroke="#CBD5E1" stroke-width="1.3"/>
-    <text x="43" y="396" text-anchor="middle" class="f ct">双平台</text>
-    <text x="43" y="418" text-anchor="middle" class="f cs">Win/Mac</text>
+  <!-- Two Bidirectional Arrows (Row 1 <-> Row 2) -->
+  <path d="M 386 118 L 386 144" stroke="#334155" stroke-width="1.8" marker-start="url(#aUp)" marker-end="url(#aDn)"/>
+  <path d="M 636 118 L 636 144" stroke="#334155" stroke-width="1.8" marker-start="url(#aUp)" marker-end="url(#aDn)"/>
+
+  <!-- ================= ROW 2: 后台业务 (含控制层 API 与业务服务) ================= -->
+  <text x="68" y="254" text-anchor="middle" class="f ltag">后台业务</text>
+  <text x="68" y="274" text-anchor="middle" class="f bs" fill="#475569">控制层/服务层</text>
+  <rect x="126" y="146" width="770" height="218" rx="6" fill="#DFE9C8" stroke="#687C46" stroke-width="1.5"/>
+
+  <!-- Sub-module Column 1 -->
+  <g transform="translate(138, 158)">
+    <rect width="162" height="194" rx="5" fill="#EEF4E0" stroke="#7E9458" stroke-width="1.4"/>
+    <text x="81" y="22" text-anchor="middle" class="f colt">身份与权限子模块</text>
+    <rect x="10" y="34" width="142" height="32" rx="4" fill="#FFFFFF" stroke="#7E9458" stroke-width="1.2"/>
+    <text x="81" y="55" text-anchor="middle" class="f bt">认证会话 API</text>
+    <rect x="10" y="74" width="142" height="32" rx="4" fill="#FFFFFF" stroke="#7E9458" stroke-width="1.2"/>
+    <text x="81" y="95" text-anchor="middle" class="f bt">用户角色 API</text>
+    <rect x="10" y="114" width="142" height="32" rx="4" fill="#FFFFFF" stroke="#7E9458" stroke-width="1.2"/>
+    <text x="81" y="135" text-anchor="middle" class="f bt">双令牌与锁定</text>
+    <rect x="10" y="154" width="142" height="32" rx="4" fill="#FFFFFF" stroke="#7E9458" stroke-width="1.2"/>
+    <text x="81" y="175" text-anchor="middle" class="f bt">三权分立 RBAC</text>
   </g>
 
-  <!-- Dependency Rule Banner -->
-  <rect x="24" y="524" width="872" height="32" rx="8" fill="#FEF2F2" stroke="#F87171" stroke-width="1.4"/>
-  <text x="40" y="545" class="f warn">禁止反向与跨层依赖：</text>
-  <text x="172" y="545" class="f cs" fill="#7F1D1D">引擎层禁止 import JavaFX/HTTP · Controller 禁止直连 Repository · 前端禁止直连数据库或绕过安全层</text>
+  <!-- Sub-module Column 2 -->
+  <g transform="translate(310, 158)">
+    <rect width="162" height="194" rx="5" fill="#EEF4E0" stroke="#7E9458" stroke-width="1.4"/>
+    <text x="81" y="22" text-anchor="middle" class="f colt">规则版本子模块</text>
+    <rect x="10" y="34" width="142" height="32" rx="4" fill="#FFFFFF" stroke="#7E9458" stroke-width="1.2"/>
+    <text x="81" y="55" text-anchor="middle" class="f bt">规则管理 API</text>
+    <rect x="10" y="74" width="142" height="32" rx="4" fill="#FFFFFF" stroke="#7E9458" stroke-width="1.2"/>
+    <text x="81" y="95" text-anchor="middle" class="f bt">草稿与五项校验</text>
+    <rect x="10" y="114" width="142" height="32" rx="4" fill="#FFFFFF" stroke="#7E9458" stroke-width="1.2"/>
+    <text x="81" y="135" text-anchor="middle" class="f bt">乐观锁发布(409)</text>
+    <rect x="10" y="154" width="142" height="32" rx="4" fill="#FFFFFF" stroke="#7E9458" stroke-width="1.2"/>
+    <text x="81" y="175" text-anchor="middle" class="f bt">回滚与版本冻结</text>
+  </g>
+
+  <!-- Sub-module Column 3 -->
+  <g transform="translate(482, 158)">
+    <rect width="162" height="194" rx="5" fill="#EEF4E0" stroke="#7E9458" stroke-width="1.4"/>
+    <text x="81" y="22" text-anchor="middle" class="f colt">任务与统计子模块</text>
+    <rect x="10" y="34" width="142" height="32" rx="4" fill="#FFFFFF" stroke="#7E9458" stroke-width="1.2"/>
+    <text x="81" y="55" text-anchor="middle" class="f bt">任务统计 API</text>
+    <rect x="10" y="74" width="142" height="32" rx="4" fill="#FFFFFF" stroke="#7E9458" stroke-width="1.2"/>
+    <text x="81" y="95" text-anchor="middle" class="f bt">本地清理与复检</text>
+    <rect x="10" y="114" width="142" height="32" rx="4" fill="#FFFFFF" stroke="#7E9458" stroke-width="1.2"/>
+    <text x="81" y="135" text-anchor="middle" class="f bt">白名单与幂等</text>
+    <rect x="10" y="154" width="142" height="32" rx="4" fill="#FFFFFF" stroke="#7E9458" stroke-width="1.2"/>
+    <text x="81" y="175" text-anchor="middle" class="f bt">4.2 口径看板</text>
+  </g>
+
+  <!-- Sub-module Column 4 -->
+  <g transform="translate(654, 158)">
+    <rect width="162" height="194" rx="5" fill="#EEF4E0" stroke="#7E9458" stroke-width="1.4"/>
+    <text x="81" y="22" text-anchor="middle" class="f colt">安全审计子模块</text>
+    <rect x="10" y="34" width="142" height="32" rx="4" fill="#FFFFFF" stroke="#7E9458" stroke-width="1.2"/>
+    <text x="81" y="55" text-anchor="middle" class="f bt">审计导出 API</text>
+    <rect x="10" y="74" width="142" height="32" rx="4" fill="#FFFFFF" stroke="#7E9458" stroke-width="1.2"/>
+    <text x="81" y="95" text-anchor="middle" class="f bt">登录/操作双分类</text>
+    <rect x="10" y="114" width="142" height="32" rx="4" fill="#FFFFFF" stroke="#7E9458" stroke-width="1.2"/>
+    <text x="81" y="135" text-anchor="middle" class="f bt">双向追溯定位</text>
+    <rect x="10" y="154" width="142" height="32" rx="4" fill="#FFFFFF" stroke="#7E9458" stroke-width="1.2"/>
+    <text x="81" y="175" text-anchor="middle" class="f bt">防注入 CSV 导出</text>
+  </g>
+
+  <!-- Right Vertical Bar (matching photo's rightmost vertical strip) -->
+  <g transform="translate(826, 158)">
+    <rect width="58" height="194" rx="5" fill="#FFFFFF" stroke="#687C46" stroke-width="1.4"/>
+    <text x="29" y="34" text-anchor="middle" class="f vert">安</text>
+    <text x="29" y="58" text-anchor="middle" class="f vert">全</text>
+    <text x="29" y="82" text-anchor="middle" class="f vert">鉴</text>
+    <text x="29" y="106" text-anchor="middle" class="f vert">权</text>
+    <text x="29" y="130" text-anchor="middle" class="f vert">与</text>
+    <text x="29" y="154" text-anchor="middle" class="f vert">监</text>
+    <text x="29" y="178" text-anchor="middle" class="f vert">控</text>
+  </g>
+
+  <!-- Down Arrow (Row 2 -> Row 3) -->
+  <path d="M 511 364 L 511 388" stroke="#334155" stroke-width="1.8" marker-end="url(#aDn)"/>
+
+  <!-- ================= ROW 3: 数据层 ================= -->
+  <text x="68" y="422" text-anchor="middle" class="f ltag">数据层</text>
+  <rect x="126" y="390" width="770" height="54" rx="6" fill="#DFE9C8" stroke="#687C46" stroke-width="1.5"/>
+
+  <g transform="translate(152, 400)">
+    <rect width="228" height="34" rx="5" fill="#FFFFFF" stroke="#687C46" stroke-width="1.3"/>
+    <text x="114" y="22" text-anchor="middle" class="f bt">身份与规则数据 (5+3 表)</text>
+  </g>
+  <g transform="translate(397, 400)">
+    <rect width="228" height="34" rx="5" fill="#FFFFFF" stroke="#687C46" stroke-width="1.3"/>
+    <text x="114" y="22" text-anchor="middle" class="f bt">脱敏任务与审计数据 (3+1 表)</text>
+  </g>
+  <g transform="translate(642, 400)">
+    <rect width="228" height="34" rx="5" fill="#FFFFFF" stroke="#687C46" stroke-width="1.3"/>
+    <text x="114" y="22" text-anchor="middle" class="f bt">本机隔离缓存与队列</text>
+  </g>
+
+  <!-- Down Arrow (Row 3 -> Row 4) -->
+  <path d="M 511 444 L 511 468" stroke="#334155" stroke-width="1.8" marker-end="url(#aDn)"/>
+
+  <!-- ================= ROW 4: 基础框架 ================= -->
+  <text x="68" y="523" text-anchor="middle" class="f ltag">基础框架</text>
+  <rect x="126" y="470" width="770" height="96" rx="6" fill="#B5CCE2" stroke="#456380" stroke-width="1.5"/>
+
+  <!-- Left Large 2-row Spring Boot Box -->
+  <g transform="translate(142, 481)">
+    <rect x="2" y="2" width="156" height="74" rx="5" fill="#0F172A" fill-opacity="0.06"/>
+    <rect width="156" height="74" rx="5" fill="#FFFFFF" stroke="#456380" stroke-width="1.4"/>
+    <text x="78" y="34" text-anchor="middle" class="f big">Spring Boot 3</text>
+    <text x="78" y="56" text-anchor="middle" class="f bs">Java 21 LTS 核心</text>
+  </g>
+
+  <!-- Right 2x3 Framework Grid -->
+  <g transform="translate(314, 481)">
+    <rect width="178" height="33" rx="5" fill="#FFFFFF" stroke="#456380" stroke-width="1.3"/>
+    <text x="89" y="21" text-anchor="middle" class="f bt">Spring Security</text>
+  </g>
+  <g transform="translate(504, 481)">
+    <rect width="178" height="33" rx="5" fill="#FFFFFF" stroke="#456380" stroke-width="1.3"/>
+    <text x="89" y="21" text-anchor="middle" class="f bt">JWT / BCrypt</text>
+  </g>
+  <g transform="translate(694, 481)">
+    <rect width="186" height="33" rx="5" fill="#FFFFFF" stroke="#456380" stroke-width="1.3"/>
+    <text x="93" y="21" text-anchor="middle" class="f bt">JPA / Flyway</text>
+  </g>
+
+  <g transform="translate(314, 522)">
+    <rect width="178" height="33" rx="5" fill="#FFFFFF" stroke="#456380" stroke-width="1.3"/>
+    <text x="89" y="21" text-anchor="middle" class="f bt">JavaFX 21 / Vue 3</text>
+  </g>
+  <g transform="translate(504, 522)">
+    <rect width="178" height="33" rx="5" fill="#FFFFFF" stroke="#456380" stroke-width="1.3"/>
+    <text x="89" y="21" text-anchor="middle" class="f bt">OOXML / PDFBox</text>
+  </g>
+  <g transform="translate(694, 522)">
+    <rect width="186" height="33" rx="5" fill="#FFFFFF" stroke="#456380" stroke-width="1.3"/>
+    <text x="93" y="21" text-anchor="middle" class="f bt">ExifTool 主引擎</text>
+  </g>
+
+  <!-- Two Bidirectional Arrows (Row 4 <-> Row 5) -->
+  <path d="M 366 568 L 366 590" stroke="#334155" stroke-width="1.8" marker-start="url(#aUp)" marker-end="url(#aDn)"/>
+  <path d="M 759 568 L 759 590" stroke="#334155" stroke-width="1.8" marker-start="url(#aUp)" marker-end="url(#aDn)"/>
+
+  <!-- ================= ROW 5: 数据库 (左右双区，左双圆柱 + 右独立存储) ================= -->
+  <text x="68" y="638" text-anchor="middle" class="f ltag">数据库</text>
+
+  <!-- Left Indigo Block: Dual Horizontal Cylinders -->
+  <rect x="126" y="592" width="482" height="84" rx="6" fill="#8C93BE" stroke="#484E78" stroke-width="1.5"/>
+
+  <!-- Horizontal Cylinder 1: MySQL 8 -->
+  <g transform="translate(158, 606)">
+    <path d="M 14 0 L 166 0 C 174 0, 180 12, 180 28 C 180 44, 174 56, 166 56 L 14 56 C 6 56, 0 44, 0 28 C 0 12, 6 0, 14 0 Z" fill="#FFFFFF" stroke="#484E78" stroke-width="1.4"/>
+    <ellipse cx="166" cy="28" rx="13" ry="28" fill="#E2E8F0" stroke="#484E78" stroke-width="1.4"/>
+    <text x="82" y="25" text-anchor="middle" class="f bt">MySQL 8 主库</text>
+    <text x="82" y="43" text-anchor="middle" class="f bs">12 核心表 · UTC</text>
+  </g>
+
+  <!-- Horizontal Cylinder 2: Flyway / Backup -->
+  <g transform="translate(384, 606)">
+    <path d="M 14 0 L 166 0 C 174 0, 180 12, 180 28 C 180 44, 174 56, 166 56 L 14 56 C 6 56, 0 44, 0 28 C 0 12, 6 0, 14 0 Z" fill="#FFFFFF" stroke="#484E78" stroke-width="1.4"/>
+    <ellipse cx="166" cy="28" rx="13" ry="28" fill="#E2E8F0" stroke="#484E78" stroke-width="1.4"/>
+    <text x="82" y="25" text-anchor="middle" class="f bt">迁移 / 备份库</text>
+    <text x="82" y="43" text-anchor="middle" class="f bs">开发可选 H2</text>
+  </g>
+
+  <!-- Right Indigo Block: Local Isolated Storage -->
+  <rect x="622" y="592" width="274" height="84" rx="6" fill="#8C93BE" stroke="#484E78" stroke-width="1.5"/>
+  <g transform="translate(646, 608)">
+    <rect width="226" height="52" rx="5" fill="#FFFFFF" stroke="#484E78" stroke-width="1.4"/>
+    <text x="113" y="23" text-anchor="middle" class="f bt">本机隔离存储</text>
+    <text x="113" y="42" text-anchor="middle" class="f bs">系统凭据库 · 账号隔离队列</text>
+  </g>
 </svg>
