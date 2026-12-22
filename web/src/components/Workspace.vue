@@ -1,41 +1,90 @@
 <script setup lang="ts">
 import {ref,computed,shallowRef,onUnmounted} from 'vue'
 import {FolderOpen,LoaderCircle,ShieldCheck,FileSearch,Files,ArrowRight,Download,FileText,LockKeyhole,X,Eye,EyeOff,Check} from 'lucide-vue-next'
-import {inspect} from '../local'
+import { vGlide } from '../utils/glide'
+import {inspectFile,chunkOptions,maxBytes} from '../local'
 import {api,ApiError} from '../api/client'
 import {riskLabel,riskClass} from '../utils/format'
 import type {RuleFieldItem} from '../types'
+
+const emit=defineEmits<{
+  (e:'open-task',taskId:number):void
+  (e:'navigate',tab:string):void
+  (e:'toast',msg:string,ok?:boolean):void
+}>()
 
 const picker=ref<HTMLInputElement>(),file=shallowRef<File>(),drag=ref(false)
 const busy=ref(''),error=ref(''),url=ref(''),plain=ref(false)
 const fields=ref<RuleFieldItem[]>([]),chosen=ref<string[]>([]),version=ref(0)
 const before=ref<Record<string,string>>({}),after=ref<Record<string,string>>({})
+const syncing=ref(false),syncError=ref(''),syncedTask=ref<{id:number;displayId:string}|null>(null)
+let pendingPayload:Parameters<typeof api.submitTask>[0]|null=null
 const format=computed(()=>file.value?.name.split('.').pop()?.toUpperCase().replace(/^JPG$/,'JPEG')||'')
 const outputName=computed(()=>file.value?.name.replace(/(\.[^.]+)$/,'_clean$1'))
+const chunkMiB=ref(4), percent=ref(0)
+let reading:AbortController|undefined
+function makeUuid(){
+  if(typeof crypto!=='undefined'&&typeof crypto.randomUUID==='function')return crypto.randomUUID()
+  return 'web-'+Date.now().toString(36)+'-'+Math.random().toString(36).slice(2,10)+'-'+Math.random().toString(36).slice(2,10)
+}
+function riskRank(r:string){return r==='HIGH'?3:r==='MEDIUM'?2:r==='LOW'?1:0}
+function highestRisk(list:RuleFieldItem[]){
+  const max=list.reduce((m,f)=>Math.max(m,riskRank(f.riskLevel)),0)
+  return max===3?'HIGH':max===2?'MEDIUM':max===1?'LOW':'NONE'
+}
+function read(f:Blob,remove:string[]=[]){
+  if(!reading)throw Error()
+  percent.value=0
+  return inspectFile(f,format.value,chunkMiB.value,reading.signal,n=>percent.value=n,remove)
+}
 let alive=true
 function clear(){
   if(url.value) URL.revokeObjectURL(url.value)
   url.value='';error.value='';file.value=undefined;plain.value=false;fields.value=[];chosen.value=[];before.value={};after.value={}
+  syncing.value=false;syncError.value='';syncedTask.value=null;pendingPayload=null
 }
-onUnmounted(()=>{alive=false;clear()})
+onUnmounted(()=>{alive=false;reading?.abort();clear()})
+async function reportTaskSummary(payload:Parameters<typeof api.submitTask>[0]){
+  pendingPayload=payload
+  syncing.value=true
+  syncError.value=''
+  try{
+    const detail=await api.submitTask(payload)
+    if(!alive)return
+    syncedTask.value={id:detail.summary.id,displayId:detail.summary.displayId}
+    emit('toast',`清理记录已同步：${detail.summary.displayId}`,true)
+  }catch(e){
+    if(!alive)return
+    syncError.value=e instanceof ApiError?e.message:'上报清理记录失败，请检查网络后重试'
+    emit('toast','清理副本已生成，但记录同步失败：'+syncError.value,false)
+  }finally{
+    if(alive)syncing.value=false
+  }
+}
+async function retryReport(){
+  if(pendingPayload&&!syncing.value)await reportTaskSummary(pendingPayload)
+}
 async function load(files:FileList|null){
   drag.value=false
   if(!files?.length||busy.value)return
   const f=files[0],count=files.length
   if(picker.value)picker.value.value=''
-  if(count!==1||!/^.+\.(docx|xlsx|pptx|jpe?g|pdf)$/i.test(f.name)||f.size>20_000_000){
+  if(count!==1||!/^.+\.(docx|xlsx|pptx|jpe?g|pdf)$/i.test(f.name)||f.size>maxBytes){
     if(count!==1)error.value='浏览器一次仅处理一个文件，批量清理请使用桌面端。'
-    else if(f.size>20_000_000)error.value='文件超过 20 MB。请使用桌面端处理（单个文件不超过 100 MB）。'
+    else if(f.size>maxBytes)error.value='文件超过 100 MiB，请缩小文件后再试。'
     else error.value='不支持此文件类型。请选择 DOCX、XLSX、PPTX、PDF 或 JPEG。'
     return
   }
   clear()
+  reading=new AbortController()
+  percent.value=0
   busy.value='正在读取规则与文件…'
   try{
     const rules=await api.activeRule()
     if(!alive)return
+    reading.signal.throwIfAborted()
     file.value=f
-    const result=await inspect(new Uint8Array(await f.arrayBuffer()),format.value)
+    const result=await read(f)
     if(!alive)return
     version.value=rules.versionNumber
     before.value=result.values
@@ -43,24 +92,60 @@ async function load(files:FileList|null){
     chosen.value=fields.value.filter(r=>r.defaultClean).map(r=>r.fieldKey)
   }catch(e){
     clear()
+    if(reading.signal.aborted)return
     error.value=e instanceof ApiError ? '未能加载清理规则：'+e.message+'。请重新选择文件。'
       : '无法完整检测。加密、签名、损坏或复杂文件暂不支持。'
-  }finally{busy.value=''}
+  }finally{reading=undefined;busy.value=''}
 }
 async function clean(){
   if(!file.value||busy.value||!chosen.value.length)return
-  busy.value='正在生成并复检副本…';error.value=''
+  const startedAt=new Date().toISOString()
+  reading=new AbortController()
+  busy.value='正在生成副本…';error.value='';syncError.value='';syncedTask.value=null;pendingPayload=null
   try{
-    const {output}=await inspect(new Uint8Array(await file.value.arrayBuffer()),format.value,chosen.value)
-    const result=await inspect(output,format.value)
+    const {copy}=await read(file.value,chosen.value)
+    if(!copy)throw Error()
+    busy.value='正在复检副本…'
+    const result=await read(copy)
     if(!alive)return
     for(const [key,val] of Object.entries(before.value)){
       if(chosen.value.includes(key)?result.values[key]!==undefined:result.values[key]!==val)throw Error()
     }
     after.value=result.values
-    url.value=URL.createObjectURL(new Blob([new Uint8Array(output)],{type:file.value.type}))
-  }catch{error.value='处理或复检失败，没有生成下载文件。请尝试桌面端。'}
-  finally{busy.value=''}
+    url.value=URL.createObjectURL(copy)
+    const remainingFields=fields.value.filter(f=>result.values[f.fieldKey]!==undefined)
+    const riskBefore=highestRisk(fields.value)
+    const riskAfter=highestRisk(remainingFields)
+    const cleanOutcome=remainingFields.length===0?'CLEANED':'PARTIAL'
+    const completedAt=new Date().toISOString()
+    const payload:Parameters<typeof api.submitTask>[0]={
+      taskUuid:makeUuid(),
+      ruleVersionNumber:version.value,
+      startedAt,
+      completedAt:completedAt<startedAt?startedAt:completedAt,
+      summaryItems:[{
+        fileFormat:format.value,
+        detectStatus:'SCANNED',
+        cleanOutcome,
+        riskBefore,
+        riskAfter,
+        errorCode:null,
+        fileCount:1,
+      }],
+      fieldStats:fields.value.map(f=>{
+        const residual=result.values[f.fieldKey]!==undefined?1:0
+        return {
+          fieldKey:f.fieldKey,
+          fieldLabel:f.fieldLabel,
+          hitCount:1,
+          cleanedCount:residual?0:1,
+          residualCount:residual,
+        }
+      }),
+    }
+    void reportTaskSummary(payload)
+  }catch{if(!reading.signal.aborted)error.value='处理或复检失败，没有生成下载文件。请尝试桌面端。'}
+  finally{reading=undefined;busy.value=''}
 }
 function display(v:string){return plain.value?v:'••••••'}
 </script>
@@ -73,12 +158,25 @@ function display(v:string){return plain.value?v:'••••••'}
     <span class="pill pill-green"><LockKeyhole/>仅在浏览器处理</span>
   </div>
   <div v-if="error" class="alert alert-error" role="alert">{{error}}</div>
-  <div v-if="busy" class="paper waiting" role="status"><LoaderCircle class="spin"/>{{busy}}</div>
+  <div v-if="busy" class="paper waiting" role="status"><LoaderCircle class="spin"/>{{busy}}
+    <progress :value="percent" max="100" aria-label="读取进度"/>
+    <span>{{percent===100?'解析中…':'读取 '+percent+'%'}}</span>
+    <button class="btn" @click="reading?.abort()">取消</button>
+  </div>
   <div v-else-if="!file" class="paper landing" :class="{over:drag}" @dragover.prevent="drag=true" @dragleave="drag=false" @drop.prevent="load($event.dataTransfer?.files||null)">
+    <div class="drop-icon" aria-hidden="true"><FolderOpen /></div>
     <h2>拖放文件到这里</h2>
-    <p>单个文件不超过 20 MB，批量处理请使用桌面端</p>
+    <p>单个文件最多 100 MiB，批量处理请使用桌面端</p>
     <button class="btn btn-primary" @click="picker?.click()"><FolderOpen/>选择文件</button>
-    <small>DOCX · XLSX · PPTX · PDF · JPEG</small>
+    <div class="chunk">
+      <span>分块读取</span>
+      <div v-glide class="glide seg-tabs" role="group" aria-label="分块大小">
+        <button type="button" v-for="n in chunkOptions" :key="n" :aria-label="n+' MiB / 块'"
+                :aria-pressed="chunkMiB===n" @click="chunkMiB=n">{{ n }}</button>
+      </div>
+      <span>MiB</span>
+    </div>
+    <div class="formats"><span v-for="ext in ['DOCX','XLSX','PPTX','PDF','JPEG']" :key="ext">{{ext}}</span></div>
   </div>
   <div v-else class="paper">
     <div class="fileline"><FileText/><div><strong>{{file.name}}</strong><small>{{format}}　·　{{Math.ceil(file.size/1024)}} KB　·　规则 v{{version}}</small></div>
@@ -94,14 +192,25 @@ function display(v:string){return plain.value?v:'••••••'}
     </div>
     <p v-else class="empty-state">浏览器支持范围内未命中当前规则。</p>
     <div class="actions" v-if="fields.length">
-      <template v-if="url"><span><Check/>复检通过，已清除 {{chosen.length}} 项，保留 {{fields.length-chosen.length}} 项</span>
-      <a class="btn btn-primary" :href="url" :download="outputName"><Download/>下载副本</a></template>
+      <template v-if="url">
+        <div class="result-meta">
+          <span class="result-summary"><Check/>复检通过，已清除 {{chosen.length}} 项，保留 {{fields.length-chosen.length}} 项</span>
+          <span v-if="syncing" class="pill pill-blue"><LoaderCircle class="spin"/>同步记录中…</span>
+          <span v-else-if="syncedTask" class="pill pill-green">已记录 <strong class="mono">{{syncedTask.displayId}}</strong></span>
+          <span v-else-if="syncError" class="pill pill-red" :title="syncError">记录同步失败</span>
+        </div>
+        <div class="action-buttons">
+          <button v-if="syncedTask" type="button" class="btn" @click="emit('open-task', syncedTask.id)">查看清理记录</button>
+          <button v-else-if="syncError" type="button" class="btn" :disabled="syncing" @click="retryReport">重试同步</button>
+          <a class="btn btn-primary" :href="url" :download="outputName"><Download/>下载副本</a>
+        </div>
+      </template>
       <template v-else><span>已选 {{chosen.length}} 项，原件保持不变</span>
       <button class="btn btn-primary" :disabled="!chosen.length" @click="clean">生成清理副本<ArrowRight/></button></template>
     </div>
   </div>
   <footer>
-    <div><ShieldCheck/><strong>原件不上传</strong><span>只从平台读取规则，不上报任务。离开工作台后清空本次文件信息。</span></div>
+    <div><ShieldCheck/><strong>原件不上传</strong><span>原件仅在浏览器本地处理，复检通过后仅上报脱敏计数摘要至清理记录，离开工作台后清空本次文件信息。</span></div>
     <div><FileSearch/><strong>检测范围</strong><span>Office 文档属性、PDF Info 与未压缩的文档级 XMP、JPEG EXIF。</span></div>
     <div><Files/><strong>另存为副本</strong><span>复检通过后可下载 _clean 副本。正文、批注和附件请另行核对。</span></div>
   </footer>
@@ -113,12 +222,24 @@ function display(v:string){return plain.value?v:'••••••'}
 .studio .page-sub{margin:4px 0 0}
 .studio .page-head .pill{padding:6px 11px}
 .paper{background:var(--panel);border:1px solid var(--line);border-radius:var(--radius);overflow:hidden;box-shadow:var(--shadow)}
-.landing,.waiting{min-height:clamp(290px,40vh,400px);display:flex;flex-direction:column;justify-content:center;align-items:center;text-align:center;padding:24px}
-.landing{background:var(--panel);outline:1.5px dashed var(--line-strong);outline-offset:-13px}
+.landing,.waiting{min-height:clamp(340px,43vh,440px);display:flex;flex-direction:column;justify-content:center;align-items:center;text-align:center;padding:24px}
+.landing{background:radial-gradient(520px 240px at 50% 0%, color-mix(in srgb, var(--accent) 6%, transparent), transparent 72%), var(--panel);outline:1.5px dashed var(--line-strong);outline-offset:-13px}
 .landing.over{background:var(--blue-bg);outline:2px dashed var(--accent)}
+.drop-icon{width:54px;height:54px;border-radius:16px;display:grid;place-items:center;margin-bottom:14px;background:var(--blue-bg);color:var(--accent);border:1px solid color-mix(in srgb, var(--accent) 22%, transparent);pointer-events:none}
+.drop-icon svg{width:24px;height:24px}
+.result-meta,.action-buttons{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+.result-summary{display:inline-flex;align-items:center;gap:6px;color:var(--text-soft);font-weight:520}
+.result-summary svg{color:var(--green)}
 .waiting{gap:14px;color:var(--accent)}
 .waiting svg{width:30px;height:30px}
-.landing>*:not(button){pointer-events:none}
+.landing>:is(h2,p,small){pointer-events:none}
+.chunk{display:flex;align-items:center;gap:10px;font-size:13px;color:var(--dim);margin-top:16px}
+.chunk{flex-wrap:wrap;justify-content:center;gap:8px;margin-top:22px}
+.chunk button{min-width:32px;padding:5px 9px}
+.formats{display:flex;flex-wrap:wrap;justify-content:center;gap:6px;margin-top:17px}
+.formats span{font-size:11px;font-weight:600;letter-spacing:.03em;color:var(--dim);background:var(--subtle);border:1px solid var(--line);border-radius:7px;padding:3px 7px}
+.landing.over>*{pointer-events:none}
+.waiting progress{width:min(280px,80%);accent-color:var(--accent)}
 h2{font-size:18px;margin:0}
 .landing h2{font-size:23px;letter-spacing:-.6px}
 p,small,footer,.actions span{color:var(--dim)}
@@ -155,7 +276,7 @@ input{accent-color:var(--accent);width:16px;height:16px}
   .studio thead th:first-child{display:flex;align-items:center;gap:10px;padding:10px 14px}
   .studio thead th:first-child:after{content:"全选"}
   .studio thead,.studio tbody{display:block}
-  .landing{min-height:300px;padding:14px}
+  .landing{min-height:340px;padding:24px}
 }
 .landing { transition: outline-color .2s; }
 .landing:is(:focus-within,:hover) { outline-color:var(--accent); }

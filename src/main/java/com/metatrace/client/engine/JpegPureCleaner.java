@@ -34,107 +34,62 @@ public final class JpegPureCleaner {
     public record JpegTagHit(String fieldKey, String value, String location) {}
 
     public static List<JpegTagHit> scan(Path file) throws IOException {
-        byte[] data = Files.readAllBytes(file);
-        if (data.length < 4 || (data[0] & 0xFF) != 0xFF || (data[1] & 0xFF) != 0xD8) {
-            throw new IOException("不是有效的 JPEG 文件");
-        }
-        List<JpegTagHit> hits = new ArrayList<>();
-        int pos = 2;
-        while (pos + 4 <= data.length) {
-            if ((data[pos] & 0xFF) != 0xFF) break;
-            int marker = data[pos + 1] & 0xFF;
-            if (marker == 0xDA || marker == 0xD9) break; // SOS or EOI
-            if (marker == 0x01 || (marker >= 0xD0 && marker <= 0xD7)) {
-                pos += 2;
-                continue;
-            }
-            int segLen = ((data[pos + 2] & 0xFF) << 8) | (data[pos + 3] & 0xFF);
-            if (segLen < 2 || pos + 2 + segLen > data.length) break;
-            int payloadStart = pos + 4;
-            int payloadLen = segLen - 2;
-
-            if (marker == 0xE1) {
-                if (startsWith(data, payloadStart, payloadLen, EXIF_HEADER)) {
-                    parseExifTiff(data, payloadStart + 6, payloadLen - 6, hits, null);
-                } else if (startsWith(data, payloadStart, payloadLen, XMP_HEADER)) {
-                    String xmp = new String(data, payloadStart + XMP_HEADER.length, payloadLen - XMP_HEADER.length, StandardCharsets.UTF_8);
-                    parseXmpSnippet(xmp, hits);
-                }
-            }
-            pos += 2 + segLen;
-        }
-        return hits;
+        return process(file, null, null);
     }
 
     public static void clean(Path src, Path dst, Set<String> removeKeys) throws IOException {
-        byte[] data = Files.readAllBytes(src);
-        if (data.length < 4 || (data[0] & 0xFF) != 0xFF || (data[1] & 0xFF) != 0xD8) {
-            throw new IOException("不是有效的 JPEG 文件");
-        }
+        if (Files.exists(dst) && Files.isSameFile(src, dst)) throw new IOException("不能覆盖原文件");
+        process(src, dst, removeKeys);
+    }
 
-        ByteArrayOutputStream out = new ByteArrayOutputStream(data.length);
-        out.write(0xFF);
-        out.write(0xD8);
-
-        int pos = 2;
-        while (pos + 2 <= data.length) {
-            if ((data[pos] & 0xFF) != 0xFF) {
-                out.write(data, pos, data.length - pos);
-                break;
-            }
-            int marker = data[pos + 1] & 0xFF;
-            if (marker == 0xDA || marker == 0xD9) {
-                out.write(data, pos, data.length - pos);
-                break;
-            }
-            if (marker == 0x01 || (marker >= 0xD0 && marker <= 0xD7)) {
-                out.write(data, pos, 2);
-                pos += 2;
-                continue;
-            }
-            if (pos + 4 > data.length) {
-                out.write(data, pos, data.length - pos);
-                break;
-            }
-            int segLen = ((data[pos + 2] & 0xFF) << 8) | (data[pos + 3] & 0xFF);
-            if (segLen < 2 || pos + 2 + segLen > data.length) {
-                out.write(data, pos, data.length - pos);
-                break;
-            }
-
-            int payloadStart = pos + 4;
-            int payloadLen = segLen - 2;
-
-            if (marker == 0xE1 && startsWith(data, payloadStart, payloadLen, EXIF_HEADER)) {
-                byte[] copy = Arrays.copyOfRange(data, payloadStart + 6, payloadStart + payloadLen);
-                parseExifTiff(copy, 0, copy.length, new ArrayList<>(), removeKeys);
-                out.write(0xFF);
-                out.write(0xE1);
-                int newSegLen = 2 + EXIF_HEADER.length + copy.length;
-                out.write((newSegLen >> 8) & 0xFF);
-                out.write(newSegLen & 0xFF);
-                out.write(EXIF_HEADER);
-                out.write(copy);
-            } else if (marker == 0xE1 && startsWith(data, payloadStart, payloadLen, XMP_HEADER)) {
-                String xmp = new String(data, payloadStart + XMP_HEADER.length, payloadLen - XMP_HEADER.length, StandardCharsets.UTF_8);
-                String cleanedXmp = cleanXmpSnippet(xmp, removeKeys);
-                byte[] xmpBytes = cleanedXmp.getBytes(StandardCharsets.UTF_8);
-                int newSegLen = 2 + XMP_HEADER.length + xmpBytes.length;
-                if (newSegLen <= 65535) {
-                    out.write(0xFF);
-                    out.write(0xE1);
-                    out.write((newSegLen >> 8) & 0xFF);
-                    out.write(newSegLen & 0xFF);
-                    out.write(XMP_HEADER);
-                    out.write(xmpBytes);
+    // APP segments have a 16-bit length. Never materialize the compressed image.
+    private static List<JpegTagHit> process(Path src, Path dst, Set<String> remove) throws IOException {
+        List<JpegTagHit> hits = new ArrayList<>();
+        try (var in = new DataInputStream(new BufferedInputStream(Files.newInputStream(src)));
+             var out = new DataOutputStream(dst == null ? OutputStream.nullOutputStream()
+                 : new BufferedOutputStream(Files.newOutputStream(dst)))) {
+            if (in.readUnsignedShort() != 0xffd8) throw new IOException("不是有效的 JPEG 文件");
+            out.writeShort(0xffd8);
+            while (true) {
+                if (in.readUnsignedByte() != 0xff) throw new IOException("JPEG 标记无效");
+                int marker;
+                do {
+                    out.writeByte(0xff);
+                    marker = in.readUnsignedByte();
+                } while (marker == 0xff);
+                out.writeByte(marker);
+                if (marker == 0xda || marker == 0xd9) {
+                    if (dst != null) in.transferTo(out);
+                    break;
                 }
-            } else {
-                out.write(data, pos, 2 + segLen);
+                if (marker == 1 || (marker >= 0xd0 && marker <= 0xd7)) continue;
+                int length = in.readUnsignedShort() - 2;
+                if (length < 0) throw new IOException("JPEG 段长度无效");
+                if (dst == null && marker != 0xe1) {
+                    in.skipNBytes(length);
+                    continue;
+                }
+                byte[] segment = new byte[length];
+                in.readFully(segment);
+                if (marker == 0xe1 && startsWith(segment, 0, length, EXIF_HEADER)) {
+                    parseExifTiff(segment, EXIF_HEADER.length, length - EXIF_HEADER.length, hits, remove);
+                } else if (marker == 0xe1 && startsWith(segment, 0, length, XMP_HEADER)) {
+                    String xml = new String(segment, XMP_HEADER.length, length - XMP_HEADER.length, StandardCharsets.UTF_8);
+                    if (remove == null) parseXmpSnippet(xml, hits);
+                    else {
+                        byte[] edited = cleanXmpSnippet(xml, remove).getBytes(StandardCharsets.UTF_8);
+                        if (XMP_HEADER.length + edited.length > 65533) throw new IOException("XMP 段过大");
+                        out.writeShort(2 + XMP_HEADER.length + edited.length);
+                        out.write(XMP_HEADER);
+                        out.write(edited);
+                        continue;
+                    }
+                }
+                out.writeShort(length + 2);
+                out.write(segment);
             }
-            pos += 2 + segLen;
         }
-
-        Files.write(dst, out.toByteArray());
+        return hits;
     }
 
     private static void parseExifTiff(byte[] buf, int tiffStart, int tiffLen, List<JpegTagHit> hits, Set<String> removeKeys) {

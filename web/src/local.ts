@@ -7,7 +7,52 @@ const unsupported = '文件结构不受支持，请用桌面端检查'
 function valid(ok:unknown): asserts ok {
   if (!ok) throw Error(unsupported)
 }
-export async function inspect(bytes:Uint8Array, format:string, remove:string[]=[]){
+export const MiB = 1024 * 1024
+export const maxBytes = 100 * MiB
+export const chunkOptions = [1, 2, 4, 8] as const
+
+// The PDF and ZIP parsers require random access. Fill a single buffer, never
+// concatenate a second file-sized list of chunks. JPEG needs only the header.
+export async function inspectFile(file:Blob, format:string, chunkMiB:number,
+  signal:AbortSignal, progress:(percent:number)=>void, remove:string[]=[]){
+  valid(file.size > 0 && file.size <= maxBytes && chunkOptions.some(n=>n===chunkMiB))
+  const length = format==='JPEG' ? Math.min(file.size, 4*MiB) : file.size
+  const bytes = new Uint8Array(length)
+  let used=0, marker=2, headerEnd=0
+  while(used<length){
+    signal.throwIfAborted()
+    const end=Math.min(used+chunkMiB*MiB,length)
+    const chunk=await file.slice(used,end).arrayBuffer()
+    signal.throwIfAborted()
+    valid(chunk.byteLength===end-used)
+    bytes.set(new Uint8Array(chunk),used)
+    used=end
+    if(format==='JPEG'){
+      while(marker+4<=used){
+        valid(bytes[marker]===255)
+        if(bytes[marker+1]===0xda){ headerEnd=marker+2; break }
+        const size=bytes[marker+2]*256+bytes[marker+3]
+        valid(size>=2)
+        marker+=size+2
+      }
+      if(headerEnd)break
+    }
+    progress(Math.floor(100*used/length))
+  }
+  valid(format!=='JPEG'||headerEnd>0)
+  progress(100)
+  signal.throwIfAborted()
+  const {values,output}=await inspect(headerEnd?bytes.subarray(0,headerEnd):bytes,format,remove)
+  signal.throwIfAborted()
+  if(!remove.length)return {values}
+  const parts:BlobPart[]=[output as Uint8Array<ArrayBuffer>]
+  if(headerEnd)parts.push(file.slice(headerEnd))
+  const copy=new Blob(parts,{type:file.type})
+  valid(copy.size<=maxBytes)
+  return {values,copy}
+}
+
+async function inspect(bytes:Uint8Array, format:string, remove:string[]=[]){
   const values:Values={}
   const take=(key:string,value:string)=>{
     const text=value.trim()
@@ -63,14 +108,17 @@ export async function inspect(bytes:Uint8Array, format:string, remove:string[]=[
     valid(parts[format] && bytes[0]===80 && bytes[1]===75)
     let size=0
     const names=new Set<string>()
+    const properties=["docProps/core.xml","docProps/custom.xml","docProps/app.xml"]
     const files=unzipSync(bytes,{filter:f=>{
       size+=f.originalSize
-      valid(size<80000000 && names.size<5000 && !names.has(f.name) && !/vbaProject|_xmlsignatures|(^|\/)\.\.\//i.test(f.name))
+      valid(size<=160*MiB && names.size<5000 && !names.has(f.name) && !/vbaProject|_xmlsignatures|(^|\/)\.\.\//i.test(f.name))
       names.add(f.name)
-      return true
+      if(properties.includes(f.name))valid(f.originalSize<4000000)
+      // Only inflate unrelated media when actually writing the new archive.
+      return remove.length>0 || properties.includes(f.name)
     }})
-    valid(files[parts[format]] && files['[Content_Types].xml'])
-    for(const path of ['docProps/core.xml','docProps/custom.xml','docProps/app.xml']){
+    valid(names.has(parts[format]) && names.has('[Content_Types].xml'))
+    for(const path of properties){
       if(files[path])files[path]=new Uint8Array(editXML(files[path],{creator:'author',lastModifiedBy:'last_modified_by',Company:'company',Application:'software',created:'created_time',ComputerName:'machine_name',MachineName:'machine_name'},take,false))
     }
     if(remove.length)output=zipSync(files,{level:3})

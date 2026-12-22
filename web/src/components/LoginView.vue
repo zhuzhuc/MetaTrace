@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { onMounted, ref } from 'vue'
-import { ArrowRight, Lock, User, Eye, EyeOff, Server, AlertCircle, CheckCircle2, RefreshCw } from 'lucide-vue-next'
+import { ChevronDown, ArrowRight, Lock, User, Eye, EyeOff, Server, AlertCircle, CheckCircle2, RefreshCw } from 'lucide-vue-next'
 import ThemeButton from './ThemeButton.vue'
 import Brand from './Brand.vue'
 import { api, ApiError, getServerBase, setServerBase } from '../api/client'
@@ -83,8 +83,13 @@ onMounted(checkServer)
     <header><Brand /><ThemeButton /></header>
     <section class="login-frame">
       <div class="login-card">
-        <h1>{{ demo ? '演示登录' : '登录' }}</h1>
-        <p>使用你的平台账号登录</p>
+        <h1>{{ demo ? '演示登录' : '登录净迹平台' }}</h1>
+        <p>使用平台账号进入文件元数据风险监测工作台</p>
+        <div class="trust-pills" aria-label="安全特性">
+          <span>原件不出本机</span>
+          <span>JWT 双令牌</span>
+          <span>三权分立审计</span>
+        </div>
         <div v-if="errorMsg" role="alert" class="alert alert-error"><AlertCircle />{{ errorMsg }}</div>
         <form @submit.prevent="submit">
           <label for="account" class="field-label">用户名</label>
@@ -105,6 +110,10 @@ onMounted(checkServer)
             {{ loading ? '正在验证身份…' : '登录' }}<ArrowRight />
           </button>
         </form>
+        <details class="account-help">
+          <summary>如何获取账号？<ChevronDown aria-hidden="true" /></summary>
+          <p>请联系管理员创建账号并分配角色。首次登录时，请使用管理员提供的临时密码，并按提示设置新密码。</p>
+        </details>
         <div class="connection">
           <span v-if="serverOnline === 'online'" class="connected"><CheckCircle2 />服务已连接</span>
           <span v-else-if="serverOnline === 'checking'"><RefreshCw class="spin" />连接中…</span>
@@ -127,29 +136,49 @@ onMounted(checkServer)
 </template>
 
 <style scoped>
-.login { min-height:100svh; display:grid; grid-template-rows: auto 1fr; background:var(--bg); }
-.login > header { display:flex; justify-content:space-between; align-items:center; border-bottom:1px solid var(--line); background:var(--panel); padding: 16px 4%; }
+.login {
+  min-height:100svh; display:grid; grid-template-rows: auto 1fr;
+  background:
+    radial-gradient(640px 360px at 18% 18%, color-mix(in srgb, var(--accent) 8%, transparent), transparent 68%),
+    radial-gradient(560px 340px at 84% 82%, color-mix(in srgb, var(--aqua) 8%, transparent), transparent 68%),
+    var(--bg);
+}
+.login > header { display:flex; justify-content:space-between; align-items:center; border-bottom:1px solid var(--line); background:color-mix(in srgb, var(--panel) 88%, transparent); backdrop-filter: blur(14px); padding: 14px 4%; }
+.account-help { margin-top:17px; font-size:13px; }
+.account-help summary { display:flex; gap:4px; align-items:center; justify-content:center; width:fit-content; margin:auto; cursor:pointer; color:var(--text-soft); padding:4px 10px; border-radius:20px; }
+.account-help summary::-webkit-details-marker { display:none; }
+.account-help summary:hover { background:var(--rail); }
+.account-help svg { transition:transform .28s var(--ease); }
+.account-help[open] svg { transform:rotate(180deg); }
+.account-help p { animation:fadeUp .24s var(--ease); margin:10px 0 0; color:var(--text-soft); line-height:1.75; padding:12px 16px; border-radius:14px; background:var(--subtle); border: 1px solid var(--line); }
 .login-frame {
-  width:min(454px,92%); margin:36px auto; align-self:center; padding:38px;
-  background:var(--panel); border-radius:26px; border:1px solid var(--line);
-  box-shadow:0 18px 52px #10111409,0 3px 8px #10111406; animation:pop .32s var(--ease);
+  width:min(460px,92%); margin:32px auto; align-self:center; padding:38px 36px;
+  background:var(--panel); border-radius:28px; border:1px solid var(--line);
+  box-shadow:var(--shadow),0 22px 64px color-mix(in srgb, var(--accent) 7%, transparent); animation:pop .32s var(--ease);
 }
 .login-card > h1,.login-card > p { text-align:center; }
-.login-card .alert-error { border-radius:20px; animation:fadeUp .22s var(--ease); }
+.login-card .alert-error { border-radius:16px; animation:fadeUp .22s var(--ease); }
 .login-card { width: min(100%,390px); min-width: 0; }
-h1 { font-size: 28px; margin: 0; letter-spacing: -.03em; }
-.login-card > p { color: var(--dim); margin: 6px 0 28px; font-size: 15px; }
+h1 { font-size: 27px; margin: 0; letter-spacing: -.03em; }
+.login-card > p { color: var(--dim); margin: 6px 0 14px; font-size: 14.5px; }
+.trust-pills { display:flex; justify-content:center; flex-wrap:wrap; gap:6px; margin-bottom:24px; }
+.trust-pills span {
+  font-size:11.5px; font-weight:560; color:var(--text-soft); background:var(--subtle);
+  border:1px solid var(--line); border-radius:99px; padding:3px 10px;
+}
 .field-label { font-size: 14px; margin-bottom: 9px; color: var(--text); font-weight: 600; }
 .search-box { border-radius: 99px; background:var(--subtle); gap: 12px; padding: 0 14px; margin-bottom: 23px; }
+.search-box:focus-within { background:var(--panel); }
+.search-box:focus-within > svg { color:var(--accent); }
 .search-box input { padding: 14px 0; font-size: 15px; }
 .search-box svg { width: 19px; height: 19px; }
 .search-box button { display: grid; place-items: center; padding: 5px; }
 .sign-in { margin-top: 7px; padding: 13px; width: 100%; font-size: 16px; }
 .connection, .connection > *, .server-settings { display: flex; align-items: center; gap: 7px; }
-.connection { margin-top: 28px; border-top: 1px solid var(--line); padding-top: 18px; justify-content: space-between; color: var(--dim); font-size: 13px; }
+.connection { margin-top: 18px; border-top: 1px solid var(--line); padding-top: 18px; justify-content: space-between; color: var(--dim); font-size: 13px; }
 .connection button { padding: 6px 0; }
 .connection button:hover { color: var(--accent); }
-.connected { color: var(--green); }
+.connected { color:var(--green); background:var(--green-bg); padding:5px 10px; border-radius:99px; }
 .retry { color: var(--red); }
 .server-settings { animation:fadeUp .26s var(--ease); margin-top: 12px; }
 .server-settings input { flex: 1; min-width: 0; }
@@ -159,6 +188,8 @@ h1 { font-size: 28px; margin: 0; letter-spacing: -.03em; }
   .login-frame { margin:22px auto; padding:28px 20px; }
   h1 { font-size:26px; }
   .login-card > p { margin-bottom:22px; }
-  .search-box input { font-size:16px; }
+  .search-box:focus-within { background:var(--panel); }
+.search-box:focus-within > svg { color:var(--accent); }
+.search-box input { font-size:16px; }
 }
 </style>

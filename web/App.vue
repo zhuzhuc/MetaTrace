@@ -176,7 +176,12 @@ onMounted(async () => {
     <button v-if="menuOpen" class="menu-shade" aria-label="收起菜单" @click="closeMenu" />
 
     <main class="content" :key="currentTab">
-        <Workspace v-if="currentTab === 'workspace' && user.permissions.includes('task:create') && !user.mustChangePassword" />
+        <Workspace
+          v-if="currentTab === 'workspace' && user.permissions.includes('task:create') && !user.mustChangePassword"
+          @open-task="id => handleOpenTask(id)"
+          @navigate="handleNavigate"
+          @toast="showToast"
+        />
         <DashboardView
           v-else-if="currentTab === 'dashboard'"
           :user="user"

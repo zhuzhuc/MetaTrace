@@ -1,7 +1,8 @@
 <script setup lang="ts">
+import SearchField from './SearchField.vue'
 import { computed, onMounted, onUnmounted, ref } from 'vue'
 import {
-  UserPlus, Search, RefreshCw, Shield, KeyRound, LockOpen, Ban, CheckCircle,
+  UserPlus, RefreshCw, Shield, KeyRound, LockOpen, Ban, CheckCircle,
   Copy, Check, X, AlertCircle
 } from 'lucide-vue-next'
 import { api, ApiError } from '../api/client'
@@ -200,10 +201,7 @@ onUnmounted(() => window.removeEventListener('keydown', onKeydown))
 
     <div class="card card-table">
       <div class="toolbar">
-        <div class="search-box">
-          <Search />
-          <input v-model="q" placeholder="搜索用户名、姓名或部门" @keyup.enter="page = 0; load()" />
-        </div>
+        <SearchField v-model="q" placeholder="搜索用户名、姓名或部门" @search="page = 0; load()" />
         <select v-model="roleFilter" class="select" @change="page = 0; load()">
           <option value="">全部角色</option>
           <option value="USER">普通用户 (USER)</option>

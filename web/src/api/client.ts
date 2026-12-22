@@ -239,6 +239,29 @@ export const api = {
 
   taskDetail: (id: number) => request<TaskDetail>(`/tasks/${id}`),
 
+  submitTask: (payload: {
+    taskUuid: string
+    ruleVersionNumber: number
+    startedAt: string
+    completedAt: string
+    summaryItems: Array<{
+      fileFormat: string
+      detectStatus: string
+      cleanOutcome: string
+      riskBefore: string
+      riskAfter: string
+      errorCode?: string | null
+      fileCount: number
+    }>
+    fieldStats?: Array<{
+      fieldKey: string
+      fieldLabel: string
+      hitCount: number
+      cleanedCount: number
+      residualCount: number
+    }>
+  }) => request<TaskDetail>('/tasks', { method: 'POST', body: payload }),
+
   // Rules
   activeRule: () => request<RuleVersion>('/rules/active'),
   ruleVersions: () => request<RuleVersion[]>('/rules/versions'),

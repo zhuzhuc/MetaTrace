@@ -1,6 +1,7 @@
 <script setup lang="ts">
+import SearchField from './SearchField.vue'
 import { onMounted, onUnmounted, ref, watch } from 'vue'
-import { Search, RefreshCw, ChevronRight, AlertCircle, X, FileCheck2 } from 'lucide-vue-next'
+import { RefreshCw, ChevronRight, AlertCircle, X, FileCheck2 } from 'lucide-vue-next'
 import DateFields from './DateFields.vue'
 import { bounds, dateError } from '../utils/calendar'
 import { api, ApiError } from '../api/client'
@@ -130,7 +131,7 @@ onUnmounted(() => window.removeEventListener('keydown', onKeydown))
       <div>
         <h1>{{ props.user.dataScope === 'SELF' ? '我的清理任务' : '全平台任务记录' }}</h1>
         <p class="page-sub">
-          {{ props.user.dataScope === 'SELF' ? '仅展示当前账号从桌面端上报的脱敏清理记录' : '按账号、格式、风险与清理状态检索所有终端上报的脱敏摘要' }}
+          {{ props.user.dataScope === 'SELF' ? '仅展示当前账号从桌面端或文件工作台上报的脱敏清理记录' : '按账号、格式、风险与清理状态检索所有终端上报的脱敏摘要' }}
         </p>
       </div>
       <div class="head-actions">
@@ -154,10 +155,7 @@ onUnmounted(() => window.removeEventListener('keydown', onKeydown))
           <option value="HIT">清理率 · 全部命中</option>
         </select>
         <input v-model.number="ruleVersion" type="number" min="1" class="input" aria-label="规则版本" placeholder="规则版本" style="width:106px" @keyup.enter="page = 0; load()" />
-        <div class="search-box">
-          <Search />
-          <input v-model="q" placeholder="搜索任务 UUID / 格式" @keyup.enter="page = 0; load()" />
-        </div>
+        <SearchField v-model="q" placeholder="搜索任务 UUID / 格式" @search="page = 0; load()" />
         <input
           v-if="props.user.dataScope !== 'SELF'"
           v-model="filterUser"
@@ -317,7 +315,7 @@ onUnmounted(() => window.removeEventListener('keydown', onKeydown))
           </div>
         </template>
 
-        <div v-if="submission" class="detail-item" role="status">
+        <div v-if="submission" class="detail-item" style="margin-top: 14px;" role="status">
           <span>上报事件 #{{ submission.id }} · {{ formatTime(submission.createdAt) }}</span>
           <strong>{{ submission.actorUsername }} · {{ submission.reason }}</strong>
           <span>请求编号 {{ submission.requestId || '—' }}</span>

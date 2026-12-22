@@ -145,7 +145,7 @@ onMounted(load)
           </span>
         </div>
 
-        <div v-if="viewingVersion" style="padding: 12px 20px; border-bottom: 1px solid var(--line); font-size: 12.5px; color: var(--text-soft); background: rgba(255,255,255,0.015);">
+        <div v-if="viewingVersion" style="padding: 12px 20px; border-bottom: 1px solid var(--line); font-size: 12.5px; color: var(--text-soft); background: var(--subtle);">
           发布说明：{{ viewingVersion.publishReason }}
           <span v-if="viewingVersion.sourceVersionNumber" class="pill pill-amber" style="margin-left: 8px;">回滚自 v{{ viewingVersion.sourceVersionNumber }}</span>
         </div>

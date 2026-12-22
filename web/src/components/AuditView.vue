@@ -1,6 +1,7 @@
 <script setup lang="ts">
+import SearchField from './SearchField.vue'
 import { onMounted, ref } from 'vue'
-import { Download, RefreshCw, Search, ShieldAlert, AlertCircle, X, ExternalLink } from 'lucide-vue-next'
+import { Download, RefreshCw, ShieldAlert, AlertCircle, X, ExternalLink } from 'lucide-vue-next'
 import { vGlide } from '../utils/glide'
 import DateFields from './DateFields.vue'
 import { bounds, dateError, recent } from '../utils/calendar'
@@ -143,10 +144,7 @@ onMounted(load)
     <div class="card card-table">
       <div class="toolbar">
         <DateFields v-model="range" />
-        <div class="search-box">
-          <Search />
-          <input v-model="actor" placeholder="按操作者账号筛选" @keyup.enter="page = 0; load()" />
-        </div>
+        <SearchField v-model="actor" placeholder="按操作者账号筛选" @search="page = 0; load()" />
         <select v-model="action" class="select" @change="page = 0; load()">
           <option value="">全部动作</option>
           <option value="LOGIN_SUCCESS">登录成功</option>

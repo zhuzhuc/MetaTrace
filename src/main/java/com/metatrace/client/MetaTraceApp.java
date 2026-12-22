@@ -37,7 +37,6 @@ import java.net.URI;
 import java.nio.file.*;
 import java.time.Instant;
 import java.util.*;
-import java.util.concurrent.atomic.AtomicBoolean;
 
 public class MetaTraceApp extends Application {
 
@@ -120,7 +119,9 @@ public class MetaTraceApp extends Application {
     private Label progressLabel;
     private Button cancelJobBtn;
 
-    private final AtomicBoolean cancelRequested = new AtomicBoolean(false);
+    private BatchRunner batch = new BatchRunner();
+    private Button pauseJobBtn;
+    private boolean paused;
     private volatile boolean busy = false;
 
     @Override
@@ -159,7 +160,7 @@ public class MetaTraceApp extends Application {
             if (!busy) return;
             e.consume();
             if (dialog("任务正在进行", "是否取消后续文件？请在当前文件处理结束后再退出。", true)) {
-                cancelRequested.set(true);
+                batch.cancel();
             }
         });
         refreshAll();
@@ -180,8 +181,16 @@ public class MetaTraceApp extends Application {
     }
 
     private HBox buildTopBar() {
+        Group logo = brandMark();
+        logo.setScaleX(0.62);
+        logo.setScaleY(0.62);
+        StackPane logoWrap = new StackPane(logo);
+        logoWrap.setPrefSize(26, 26);
+        logoWrap.setMinSize(26, 26);
+        logoWrap.setMaxSize(26, 26);
+
         Label brand = lbl("MetaTrace", "brand");
-        Label zh = lbl("桌面端", "muted");
+        Label zh = lbl("净迹桌面端", "brand-badge");
 
         rulePill = lbl("规则 v1 (本机)", "pill");
         rulePill.getStyleClass().add("pill-blue");
@@ -200,7 +209,9 @@ public class MetaTraceApp extends Application {
         authBtn = btn("登录平台", "primary", this::handleAuthButton);
         authBtn.getStyleClass().add("btn-sm");
 
-        HBox bar = hbox(10, brand, zh, spacer(), rulePill, refreshRuleBtn, syncQueueBtn, openWebBtn, accountPill, authBtn);
+        HBox actions = hbox(2, refreshRuleBtn, syncQueueBtn, openWebBtn);
+        actions.getStyleClass().add("action-rail");
+        HBox bar = hbox(10, logoWrap, brand, zh, spacer(), rulePill, actions, accountPill, authBtn);
         bar.getStyleClass().add("topbar");
         return bar;
     }
@@ -210,20 +221,29 @@ public class MetaTraceApp extends Application {
         pickFiles.setPrefWidth(190);
         Button pickFolder = btn("选择文件夹", "button", this::chooseFolder);
         pickFolder.setPrefWidth(170);
-        Button loadDemo = btn("查看示例", "ghost", this::loadDemoSamples);
+        Button loadDemo = btn("加载演示样本", "ghost", this::loadDemoSamples);
 
         HBox actions = hbox(12, pickFiles, pickFolder);
         actions.setAlignment(Pos.CENTER);
 
-        VBox zone = new VBox(14,
+        HBox formats = hbox(6);
+        for (String type : List.of("DOCX", "XLSX", "PPTX", "PDF", "JPEG")) {
+            formats.getChildren().add(lbl(type, "format-chip"));
+        }
+        formats.setAlignment(Pos.CENTER);
+
+        Label privacyPill = pill("原件绝不出本机 · 清除前后真实复检", "pill-green");
+        VBox zone = new VBox(15,
+            privacyPill,
             lbl("将文档或照片拖放到此处", "heading"),
-            lbl("批量检查隐藏信息，复检通过后另存副本。原件保持不变。", "soft"),
-            lbl("DOCX  ·  XLSX  ·  PPTX  ·  PDF  ·  JPEG      /      单个文件 ≤ 100 MB", "muted"),
+            lbl("批量检查隐藏的作者、设备与位置信息，复检通过后另存 _clean 副本，原件保持不变。", "soft"),
             actions,
+            formats,
+            lbl("支持多文件并发处理 · 单个文件上限 100 MiB", "muted"),
             loadDemo
         );
         zone.setAlignment(Pos.CENTER);
-        zone.setMaxSize(740, 360);
+        zone.setMaxSize(760, 390);
         zone.getStyleClass().add("zone");
 
         StackPane wrap = new StackPane(zone);
@@ -243,7 +263,8 @@ public class MetaTraceApp extends Application {
         HBox leftTop = hbox(8, lbl("文件队列", "title"), spacer(), addFileBtn, addDirBtn);
 
         searchField = new TextField();
-        searchField.setPromptText("搜索文件名...");
+        searchField.setPromptText("搜索文件名");
+        searchField.setAccessibleText("搜索文件名");
         searchField.textProperty().addListener((o, a, b) -> refreshAll());
         HBox.setHgrow(searchField, Priority.ALWAYS);
 
@@ -265,7 +286,24 @@ public class MetaTraceApp extends Application {
 
         searchField.setMinWidth(64);
         riskFilter.setMinWidth(110);
-        HBox filterBar = hbox(8, searchField, riskFilter);
+        Button erase = btn("×", "clear-search", () -> {
+            searchField.clear();
+            searchField.requestFocus();
+        });
+        erase.setAccessibleText("清空搜索");
+        erase.visibleProperty().bind(searchField.textProperty().isNotEmpty());
+        searchField.setOnKeyPressed(e -> {
+            if (e.getCode() == javafx.scene.input.KeyCode.ESCAPE && !searchField.getText().isEmpty()) {
+                searchField.clear();
+                e.consume();
+            }
+        });
+        StackPane search = new StackPane(searchField, erase);
+        search.getStyleClass().add("queue-search");
+        StackPane.setAlignment(erase, Pos.CENTER_RIGHT);
+        StackPane.setMargin(erase, new Insets(0, 6, 0, 0));
+        HBox.setHgrow(search, Priority.ALWAYS);
+        HBox filterBar = hbox(8, search, riskFilter);
 
         queueRows = new VBox(8);
         ScrollPane queueScroll = new ScrollPane(queueRows);
@@ -278,7 +316,16 @@ public class MetaTraceApp extends Application {
 
         scanAllBtn.setMaxWidth(Double.MAX_VALUE);
         HBox.setHgrow(scanAllBtn, Priority.ALWAYS);
-        VBox leftBottom = new VBox(10, queueSummaryLabel, hbox(8, scanAllBtn, clearQueueBtn));
+        Button reset = btn("重置筛选", "ghost", () -> {
+            resetFilters();
+            refreshAll();
+        });
+        reset.getStyleClass().add("btn-sm");
+        reset.disableProperty().bind(searchField.textProperty().isEmpty()
+            .and(riskFilter.getSelectionModel().selectedIndexProperty().isEqualTo(0))
+            .and(formatFilter.getSelectionModel().selectedIndexProperty().isEqualTo(0))
+            .and(statusFilter.getSelectionModel().selectedIndexProperty().isEqualTo(0)));
+        VBox leftBottom = new VBox(8, hbox(4, queueSummaryLabel, spacer(), reset), hbox(8, scanAllBtn, clearQueueBtn));
 
         leftCol = new VBox(12, leftTop, filterBar, hbox(8, formatFilter, statusFilter), queueScroll, leftBottom);
         leftCol.getStyleClass().add("panel");
@@ -299,7 +346,18 @@ public class MetaTraceApp extends Application {
         progressLabel = lbl("", "muted");
         progressLabel.setVisible(false);
         progressLabel.setManaged(false);
-        cancelJobBtn = btn("取消当前任务", "danger", () -> cancelRequested.set(true));
+        progressLabel.setWrapText(true);
+        pauseJobBtn = btn("暂停", "button", () -> {
+            paused = !paused;
+            batch.pause(paused);
+            pauseJobBtn.setText(paused ? "继续" : "暂停");
+        });
+        pauseJobBtn.getStyleClass().add("btn-sm");
+        cancelJobBtn = btn("取消后续", "danger", () -> {
+            batch.cancel();
+            pauseJobBtn.setDisable(true);
+            cancelJobBtn.setDisable(true);
+        });
         cancelJobBtn.getStyleClass().add("btn-sm");
         cancelJobBtn.setMaxWidth(Double.MAX_VALUE);
         cancelJobBtn.setVisible(false);
@@ -723,9 +781,9 @@ public class MetaTraceApp extends Application {
         }
 
         HBox riskCards = new HBox(8,
-            riskStatCard("高风险", highBefore, highAfter, "#ba3658"),
-            riskStatCard("中风险", medBefore, medAfter, "#945307"),
-            riskStatCard("低风险", lowBefore, lowAfter, "#365bb2")
+            riskStatCard("高风险", highBefore, highAfter, "#b02b4b", "risk-high"),
+            riskStatCard("中风险", medBefore, medAfter, "#914e03", "risk-med"),
+            riskStatCard("低风险", lowBefore, lowAfter, "#2454bd", "risk-low")
         );
         rightPane.getChildren().add(riskCards);
 
@@ -740,23 +798,42 @@ public class MetaTraceApp extends Application {
             refreshRightPane();
         });
         resetDir.getStyleClass().add("btn-sm");
-        resetDir.setDisable(customOutputDir == null);
+        pickDir.setDisable(busy);
+        resetDir.setDisable(busy || customOutputDir == null);
 
         VBox outCard = new VBox(8, outTitle, outVal, hbox(8, pickDir, resetDir));
         outCard.getStyleClass().add("subcard");
         rightPane.getChildren().add(outCard);
 
         // Sync info card
-        Label syncTitle = lbl("平台同步状态", "section-title");
+        long pendingCount = syncQueue.stream().filter(i -> !"SYNCED".equals(i.status())).count();
+        Label syncBadge = !api.isLoggedIn()
+            ? pill("离线模式", "pill-muted")
+            : pendingCount > 0 ? pill("待补传 " + pendingCount, "pill-amber")
+            : pill("已联机", "pill-green");
+        HBox syncHead = hbox(8, lbl("平台同步状态", "section-title"), spacer(), syncBadge);
         Label syncDetail = lbl(lastSyncNotice, "muted");
         syncDetail.setWrapText(true);
         Label ruleDetail = lbl("当前策略：规则 v" + activeRules.versionNumber() + "（" + activeRules.items().stream().filter(RuleField::enabled).count() + " 项启用）", "muted");
-        VBox syncCard = new VBox(6, syncTitle, ruleDetail, syncDetail);
+        VBox syncCard = new VBox(6, syncHead, ruleDetail, syncDetail);
         syncCard.getStyleClass().add("subcard");
         rightPane.getChildren().add(syncCard);
 
         // Progress widgets
-        rightPane.getChildren().addAll(progressLabel, progressBar, cancelJobBtn);
+        if (busy) {
+            rightPane.getChildren().addAll(progressLabel, progressBar, hbox(8, pauseJobBtn, cancelJobBtn));
+            return;
+        } else {
+            List<QueueItem> failed = queue.stream().filter(i -> i.source != null && i.errorMessage != null && !i.skipped).toList();
+            if (!failed.isEmpty()) {
+                List<QueueItem> scans = failed.stream().filter(i -> i.scan == null).toList();
+                List<QueueItem> cleans = failed.stream().filter(i -> i.scan != null && !i.selectedKeys.isEmpty()).toList();
+                HBox retry = hbox(6);
+                if (!scans.isEmpty()) retry.getChildren().add(btn("重试检测 (" + scans.size() + ")", "button", () -> scanItems(scans)));
+                if (!cleans.isEmpty()) retry.getChildren().add(btn("重试清理 (" + cleans.size() + ")", "button", () -> cleanItems(cleans)));
+                rightPane.getChildren().add(retry);
+            }
+        }
 
         Region grow = new Region();
         VBox.setVgrow(grow, Priority.ALWAYS);
@@ -787,13 +864,13 @@ public class MetaTraceApp extends Application {
         rightPane.getChildren().addAll(safetyNote, cleanOneBtn, cleanBatchBtn);
     }
 
-    private VBox riskStatCard(String name, long before, long after, String hexColor) {
+    private VBox riskStatCard(String name, long before, long after, String hexColor, String toneClass) {
         Label n = lbl(name, "muted");
         Label num = new Label(before + " → " + after);
         num.getStyleClass().add("risk-num");
         num.setStyle("-fx-text-fill: " + hexColor + "; -fx-font-size: 16px;");
         VBox card = new VBox(4, n, num);
-        card.getStyleClass().add("risk-box");
+        card.getStyleClass().addAll("risk-box", toneClass);
         card.setAlignment(Pos.CENTER_LEFT);
         HBox.setHgrow(card, Priority.ALWAYS);
         return card;
@@ -1002,40 +1079,56 @@ public class MetaTraceApp extends Application {
         scanItems(pending);
     }
 
+    private boolean isLarge(QueueItem item) {
+        if (item.source == null) return false;
+        try {
+            return Files.size(item.source) >= (20L << 20);
+        } catch (IOException e) {
+            return true; // Let the engine report missing/inaccessible files normally.
+        }
+    }
+
     private void scanItems(List<QueueItem> targets) {
         if (busy || targets.isEmpty()) return;
         showPlaintext = false;
         refreshCenterPane();
         RuleSet snapshotRules = activeRules; // Fixed rule version for the whole task (spec 3.2)
+        record ScanOutcome(QueueItem item, ScanResult res, String error, boolean skipped) {}
+        Map<QueueItem, ScanOutcome> outcomes = java.util.Collections.synchronizedMap(new LinkedHashMap<>());
         runAsync("正在检测元数据 (规则 v" + snapshotRules.versionNumber() + ")", targets.size(), (progressCb) -> {
-            int idx = 0;
-            for (QueueItem item : targets) {
-                if (cancelRequested.get()) break;
-                if (item.source == null) { idx++; continue; }
-                progressCb.accept(++idx, "检测中：" + item.name);
+            return batch.run(targets, BatchRunner.defaultLimit(), this::isLarge, item -> {
+                if (item.source == null) return;
                 try {
                     ScanResult res = MetadataEngine.scan(item.source, snapshotRules);
-                    Platform.runLater(() -> {
-                        item.scan = res;
+                    outcomes.put(item, new ScanOutcome(item, res, null, false));
+                } catch (Exception ex) {
+                    String msg = Objects.toString(ex.getMessage(), "文件解析失败");
+                    boolean skip = msg.contains("跳过") || msg.contains("100 MB") || msg.contains("加密") || msg.contains("签名");
+                    outcomes.put(item, new ScanOutcome(item, null, msg, skip));
+                }
+            }, progressCb::accept);
+        }, completed -> {
+            if (completed != null) {
+                for (QueueItem item : completed) {
+                    ScanOutcome o = outcomes.get(item);
+                    if (o == null) continue;
+                    if (o.res() != null) {
+                        item.scan = o.res();
                         item.clean = null;
                         item.errorMessage = null;
                         item.skipped = false;
                         applyDefaultSelections(item);
-                    });
-                } catch (Exception ex) {
-                    String msg = Objects.toString(ex.getMessage(), "文件解析失败");
-                    boolean skip = msg.contains("跳过") || msg.contains("100 MB") || msg.contains("加密") || msg.contains("签名");
-                    Platform.runLater(() -> {
+                    } else {
                         item.scan = null;
                         item.clean = null;
                         item.selectedKeys.clear();
-                        item.errorMessage = msg;
-                        item.skipped = skip;
-                    });
+                        item.errorMessage = o.error();
+                        item.skipped = o.skipped();
+                    }
                 }
             }
-            return null;
-        }, ignored -> refreshAll());
+            refreshAll();
+        });
     }
 
     private void cleanItems(List<QueueItem> targets) {
@@ -1078,31 +1171,37 @@ public class MetaTraceApp extends Application {
         RuleSet snapshotRules = activeRules;
         Path outDirSnapshot = customOutputDir;
 
-        runAsync("正在清理并复检副本", targets.size(), (progressCb) -> {
-            List<QueueItem> processed = new ArrayList<>();
-            int idx = 0;
-            for (QueueItem item : targets) {
-                if (cancelRequested.get()) break;
-                progressCb.accept(++idx, "清理复检：" + item.name);
-                if (item.source == null || item.scan == null || item.selectedKeys.isEmpty()) continue;
+        record Request(QueueItem item, ScanResult scan, Set<String> keys) {}
+        record CleanOutcome(CleanResult clean, String error) {}
+        List<Request> jobs = targets.stream()
+            .filter(i -> i.source != null && i.scan != null && !i.selectedKeys.isEmpty())
+            .map(i -> new Request(i, i.scan, Set.copyOf(i.selectedKeys))).toList();
+        Map<QueueItem, CleanOutcome> outcomes = java.util.Collections.synchronizedMap(new LinkedHashMap<>());
+        runAsync("正在清理并复检副本", jobs.size(), (progressCb) -> {
+            return batch.run(jobs, BatchRunner.defaultLimit(), request -> isLarge(request.item()), request -> {
+                QueueItem item = request.item();
                 try {
-                    CleanResult cr = MetadataEngine.clean(item.scan, Set.copyOf(item.selectedKeys), outDirSnapshot, snapshotRules);
-                    Platform.runLater(() -> {
-                        item.clean = cr;
-                        item.errorMessage = null;
-                    });
-                    processed.add(item);
+                    CleanResult cr = MetadataEngine.clean(request.scan(), request.keys(), outDirSnapshot, snapshotRules);
+                    outcomes.put(item, new CleanOutcome(cr, null));
                 } catch (Exception ex) {
                     String msg = Objects.toString(ex.getMessage(), "清理失败");
-                    Platform.runLater(() -> {
-                        item.errorMessage = msg;
+                    outcomes.put(item, new CleanOutcome(null, msg));
+                }
+            }, progressCb::accept).stream().map(Request::item).toList();
+        }, processedList -> {
+            if (processedList != null) {
+                for (QueueItem item : processedList) {
+                    CleanOutcome o = outcomes.get(item);
+                    if (o == null) continue;
+                    if (o.clean() != null) {
+                        item.clean = o.clean();
+                        item.errorMessage = null;
+                    } else {
+                        item.errorMessage = o.error();
                         item.skipped = false;
-                    });
-                    processed.add(item);
+                    }
                 }
             }
-            return processed;
-        }, processedList -> {
             refreshAll();
             if (processedList != null && !processedList.isEmpty()) {
                 reportDesensitizedSummaryIfLoggedIn(processedList, snapshotRules.versionNumber(), startedAt, Instant.now());
@@ -1208,6 +1307,13 @@ public class MetaTraceApp extends Application {
                     updateHeaderStatus();
                     refreshRightPane();
                     dialog("会话已终止", ex.getMessage(), false);
+                } else if (ex.status() == 400 || ex.status() == 409) {
+                    replaceSyncItem(item.taskUuid(), new QueuedSyncItem(
+                        item.taskUuid(), item.accountId(), item.username(), "FAILED", ex.getMessage(), item.createdAt(), item.payload()
+                    ));
+                    lastSyncNotice = "同步失败：" + ex.getMessage();
+                    updateHeaderStatus();
+                    refreshRightPane();
                 } else {
                     replaceSyncItem(item.taskUuid(), new QueuedSyncItem(
                         item.taskUuid(), item.accountId(), item.username(), "PENDING", ex.getMessage(), item.createdAt(), item.payload()
@@ -1350,9 +1456,20 @@ public class MetaTraceApp extends Application {
                         activeRules = rules;
                         syncQueue.clear();
                         syncQueue.addAll(savedQueue);
-                        lastSyncNotice = "已在线登录 (" + info.displayName() + ") · 规则 v" + rules.versionNumber() + " 已同步";
+                        List<QueuedSyncItem> pendingRetries = savedQueue.stream()
+                            .filter(i -> "PENDING".equals(i.status()))
+                            .toList();
+                        lastSyncNotice = pendingRetries.isEmpty()
+                            ? "已在线登录 (" + info.displayName() + ") · 规则 v" + rules.versionNumber() + " 已同步"
+                            : "已在线登录 (" + info.displayName() + ") · 正在补传 " + pendingRetries.size() + " 条待同步摘要...";
                         refreshAll();
                         dlg.close();
+                        for (QueuedSyncItem pItem : pendingRetries) {
+                            replaceSyncItem(pItem.taskUuid(), new QueuedSyncItem(
+                                pItem.taskUuid(), pItem.accountId(), pItem.username(), "SYNCING", null, pItem.createdAt(), pItem.payload()
+                            ));
+                            Thread.startVirtualThread(() -> uploadOneSyncItem(pItem));
+                        }
                     });
                 } catch (Exception ex) {
                     Platform.runLater(() -> {
@@ -1377,15 +1494,34 @@ public class MetaTraceApp extends Application {
             accounts.setVisible(!accounts.isVisible());
             dlg.sizeToScene();
         });
-        VBox box = new VBox(10,
-            lbl("MetaTrace", "heading"),
-            lbl("服务地址", "muted"), serverInput,
-            lbl("用户名", "muted"), userInput,
-            lbl("密码", "muted"), pwdInput,
-            statusLbl,
-            loginBtn,
-            offlineBtn
+        Label title = lbl("MetaTrace", "heading");
+        title.setAlignment(Pos.CENTER);
+        title.setMaxWidth(Double.MAX_VALUE);
+        statusLbl.setAlignment(Pos.CENTER);
+        statusLbl.setMaxWidth(Double.MAX_VALUE);
+        Label guide = lbl("请联系管理员创建账号并分配角色。首次登录时使用临时密码，并按提示设置新密码。", "account-guide");
+        guide.setWrapText(true);
+        guide.setMaxWidth(Double.MAX_VALUE);
+        guide.setVisible(false);
+        guide.managedProperty().bind(guide.visibleProperty());
+        Button help = btn("如何获取账号？", "ghost", () -> {
+            guide.setVisible(!guide.isVisible());
+            dlg.sizeToScene();
+            if (guide.isVisible()) reveal(guide);
+        });
+        help.setMaxWidth(Double.MAX_VALUE);
+        guide.visibleProperty().addListener((o, old, shown) -> help.setText(shown ? "收起账号说明" : "如何获取账号？"));
+        serverInput.setAccessibleText("服务地址");
+        userInput.setAccessibleText("用户名");
+        pwdInput.setAccessibleText("密码");
+        userInput.setOnAction(e -> pwdInput.requestFocus());
+        VBox box = new VBox(10, title, statusLbl,
+            lbl("用户名", "field-label"), userInput,
+            lbl("密码", "field-label"), pwdInput,
+            lbl("服务地址", "field-label"), serverInput,
+            loginBtn, offlineBtn, help, guide
         );
+        VBox.setMargin(loginBtn, new Insets(10, 0, 0, 0));
         if (Boolean.getBoolean("metatrace.demo")) box.getChildren().addAll(new Separator(), examples, accounts);
         box.setPrefWidth(440);
         box.getStyleClass().add("login-panel");
@@ -1394,7 +1530,7 @@ public class MetaTraceApp extends Application {
         s.getStylesheets().add(Objects.requireNonNull(getClass().getResource("/theme.css")).toExternalForm());
         dlg.setScene(s);
         dlg.setResizable(false);
-        dlg.setOnShown(e -> reveal(box));
+        dlg.setOnShown(e -> { userInput.requestFocus(); reveal(box); });
         dlg.showAndWait();
     }
 
@@ -1586,7 +1722,11 @@ public class MetaTraceApp extends Application {
         busy = true;
         leftCol.setDisable(true);
         centerPane.setDisable(true);
-        cancelRequested.set(false);
+        batch = new BatchRunner();
+        paused = false;
+        pauseJobBtn.setText("暂停");
+        pauseJobBtn.setDisable(false);
+        cancelJobBtn.setDisable(false);
         progressBar.setProgress(0);
         progressBar.setVisible(true);
         progressBar.setManaged(true);

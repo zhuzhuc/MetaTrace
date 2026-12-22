@@ -350,4 +350,86 @@ class MetaTraceServerIntegrationTest {
                 .contentType(MediaType.APPLICATION_JSON).content(alteredPayload))
             .andExpect(status().isConflict());
     }
+
+    @Test
+    void newlyCreatedUserWebAndDesktopCleanUpdatesTaskListStatsAndAudit() throws Exception {
+        String adminToken = login("admin", "Admin@123456", "WEB").get("accessToken").asText();
+        String auditorToken = login("auditor", "Meta@123456", "WEB").get("accessToken").asText();
+
+        // 1. Admin creates a brand new user
+        MvcResult createRes = mvc.perform(post("/api/v1/users")
+                .header("Authorization", "Bearer " + adminToken)
+                .contentType(MediaType.APPLICATION_JSON)
+                .content(om.writeValueAsString(Map.of(
+                    "username", "newuser01",
+                    "displayName", "新员工一号",
+                    "roleCode", "USER",
+                    "department", "研发部",
+                    "reason", "回归测试新建用户清理记录"
+                ))))
+            .andExpect(status().isCreated())
+            .andReturn();
+        String initPwd = om.readTree(createRes.getResponse().getContentAsString()).get("initialPassword").asText();
+
+        // 2. New user logs in, changes initial password, and logs in again on WEB
+        String tempToken = login("newuser01", initPwd, "WEB").get("accessToken").asText();
+        mvc.perform(post("/api/v1/auth/password")
+                .header("Authorization", "Bearer " + tempToken)
+                .contentType(MediaType.APPLICATION_JSON)
+                .content(om.writeValueAsString(Map.of("currentPassword", initPwd, "newPassword", "NewUser@2026"))))
+            .andExpect(status().isOk());
+
+        String webToken = login("newuser01", "NewUser@2026", "WEB").get("accessToken").asText();
+        Instant now = Instant.now();
+
+        // 3. New user submits desensitized summary from Web Workspace (X-MetaTrace-Client: WEB)
+        MvcResult subRes = mvc.perform(post("/api/v1/tasks")
+                .header("Authorization", "Bearer " + webToken)
+                .header("X-MetaTrace-Client", "WEB")
+                .contentType(MediaType.APPLICATION_JSON)
+                .content(om.writeValueAsString(Map.of(
+                    "taskUuid", UUID.randomUUID().toString(),
+                    "ruleVersionNumber", 1,
+                    "startedAt", now.minusSeconds(5).toString(),
+                    "completedAt", now.toString(),
+                    "summaryItems", List.of(Map.of(
+                        "fileFormat", "DOCX", "detectStatus", "SCANNED", "cleanOutcome", "CLEANED",
+                        "riskBefore", "MEDIUM", "riskAfter", "NONE", "fileCount", 1
+                    )),
+                    "fieldStats", List.of(Map.of(
+                        "fieldKey", "author", "fieldLabel", "作者", "hitCount", 1, "cleanedCount", 1, "residualCount", 0
+                    ))
+                ))))
+            .andExpect(status().isCreated())
+            .andExpect(jsonPath("$.summary.username").value("newuser01"))
+            .andExpect(jsonPath("$.summary.cleanedFiles").value(1))
+            .andReturn();
+        long taskId = om.readTree(subRes.getResponse().getContentAsString()).get("summary").get("id").asLong();
+
+        // 4. New user sees record in "我的任务" & updated stats in "风险概览"
+        mvc.perform(get("/api/v1/tasks").header("Authorization", "Bearer " + webToken))
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$.total").value(1))
+            .andExpect(jsonPath("$.items[0].id").value(taskId));
+
+        mvc.perform(get("/api/v1/stats").param("days", "7").header("Authorization", "Bearer " + webToken))
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$.totalTasks").value(1))
+            .andExpect(jsonPath("$.scannedFiles").value(1))
+            .andExpect(jsonPath("$.hitFiles").value(1))
+            .andExpect(jsonPath("$.cleanedFiles").value(1))
+            .andExpect(jsonPath("$.cleanRate").value(100.0));
+
+        // 5. Admin sees the new user's cleaning record, and Auditor sees TASK_SUBMITTED audit event
+        mvc.perform(get("/api/v1/tasks").param("username", "newuser01").header("Authorization", "Bearer " + adminToken))
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$.total").value(1))
+            .andExpect(jsonPath("$.items[0].id").value(taskId));
+
+        mvc.perform(get("/api/v1/audit/events").param("taskId", String.valueOf(taskId)).header("Authorization", "Bearer " + auditorToken))
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$.total").value(1))
+            .andExpect(jsonPath("$.items[0].actorUsername").value("newuser01"))
+            .andExpect(jsonPath("$.items[0].action").value("TASK_SUBMITTED"));
+    }
 }

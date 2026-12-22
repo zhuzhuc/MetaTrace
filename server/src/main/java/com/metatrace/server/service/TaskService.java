@@ -53,6 +53,11 @@ public class TaskService {
 
     @Transactional
     public SubmitResult submitTask(AuthPrincipal actor, TaskSubmitRequest req) {
+        return submitTask(actor, req, "DESKTOP");
+    }
+
+    @Transactional
+    public SubmitResult submitTask(AuthPrincipal actor, TaskSubmitRequest req, String clientType) {
         validateSubmitRequest(req);
 
         String payloadHash = computePayloadHash(req);
@@ -66,7 +71,7 @@ public class TaskService {
                 "任务编号 " + req.taskUuid() + " 已存在且摘要内容不一致，禁止覆盖历史记录");
         }
 
-        TaskRecord task = buildTaskEntity(actor, req, payloadHash);
+        TaskRecord task = buildTaskEntity(actor, req, payloadHash, clientType);
         taskRepo.save(task);
 
         auditService.recordInTx(
@@ -316,14 +321,14 @@ public class TaskService {
         }
     }
 
-    private TaskRecord buildTaskEntity(AuthPrincipal actor, TaskSubmitRequest req, String payloadHash) {
+    private TaskRecord buildTaskEntity(AuthPrincipal actor, TaskSubmitRequest req, String payloadHash, String clientType) {
         TaskRecord task = new TaskRecord();
         task.setTaskUuid(req.taskUuid().trim());
         task.setUserId(actor.userId());
         task.setUsername(actor.username());
         task.setUserDisplayName(actor.displayName());
         task.setRuleVersionNumber(req.ruleVersionNumber());
-        task.setClientType("DESKTOP");
+        task.setClientType("WEB".equalsIgnoreCase(clientType) ? "WEB" : "DESKTOP");
         task.setStartedAt(req.startedAt());
         task.setCompletedAt(req.completedAt());
         task.setPayloadHash(payloadHash);

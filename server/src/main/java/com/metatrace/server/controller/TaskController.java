@@ -23,9 +23,13 @@ public class TaskController {
     }
 
     @PostMapping("/tasks")
-    public ResponseEntity<TaskDetailDto> submit(@Valid @RequestBody TaskSubmitRequest req) {
+    public ResponseEntity<TaskDetailDto> submit(
+        @Valid @RequestBody TaskSubmitRequest req,
+        @RequestHeader(value = "X-MetaTrace-Client", required = false) String clientHeader
+    ) {
         AuthPrincipal actor = guard.requirePermission("task:create", "TASK", req.taskUuid());
-        TaskService.SubmitResult res = taskService.submitTask(actor, req);
+        String clientType = "WEB".equalsIgnoreCase(clientHeader == null ? "" : clientHeader.trim()) ? "WEB" : "DESKTOP";
+        TaskService.SubmitResult res = taskService.submitTask(actor, req, clientType);
         return ResponseEntity.status(res.created() ? HttpStatus.CREATED : HttpStatus.OK).body(res.detail());
     }
 

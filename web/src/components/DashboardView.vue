@@ -177,7 +177,7 @@ const riskTotal = computed(() => riskDist.value.reduce((sum, item) => sum + (ite
 
     <div v-else-if="loading" class="card empty-state" role="status">正在加载风险概览…</div>
     <template v-else-if="stats">
-    <div v-if="!stats.totalTasks" class="alert alert-info">该时段没有任务，请调整日期或从桌面端同步脱敏摘要。</div>
+    <div v-if="!stats.totalTasks" class="alert alert-info">该时段没有任务，请调整日期或在文件工作台、桌面端清理文件后同步脱敏摘要。</div>
     <section class="summary" aria-label="任务摘要">
       <strong><ListChecks />{{ user.dataScope === 'SELF' ? '我的任务' : '全部任务' }} {{ stats.totalTasks }}</strong>
       <span>命中文件 <b>{{ stats.hitFiles }}</b></span>
@@ -316,7 +316,7 @@ const riskTotal = computed(() => riskDist.value.reduce((sum, item) => sum + (ite
               <td><button class="detail-link" @click.stop="emit('open-task', t.id, { ...range })">详情<ChevronRight /></button></td>
             </tr>
             <tr v-if="!recentTasks.length && !loading">
-              <td colspan="9" class="empty-state">暂无任务记录，使用桌面端登录后清理文件即可同步上报。</td>
+              <td colspan="9" class="empty-state">暂无任务记录，使用文件工作台或桌面端清理文件后即可同步上报。</td>
             </tr>
           </tbody>
         </table>
@@ -346,12 +346,12 @@ const riskTotal = computed(() => riskDist.value.reduce((sum, item) => sum + (ite
 .heading { flex-wrap: wrap; gap: 16px; }
 .period { margin: 0; padding-left: 16px; border-left: 1px solid var(--line-strong); font-size: 13px; color: var(--dim); }
 .custom-range { margin: 0 0 18px; animation: fadeUp .25s var(--ease); }
-.summary { border: 1px solid var(--line); background: var(--panel); border-radius: var(--radius); min-height: 56px;
+.summary { box-shadow:var(--shadow); border: 1px solid var(--line); background: var(--panel); border-radius: var(--radius); min-height: 56px;
   padding: 9px 24px; margin-bottom: 20px; gap: 2.6vw; font-size: 13px; color: var(--dim); }
 .summary strong, .summary b, .summary button { color: var(--text); }
 .summary b { margin-left: 4px; }
 .summary strong { border-right: 1px solid var(--line); padding-right: 2.6vw; font-size: 14px; }
-.summary button { margin-left: auto; font-weight: 600; padding: 6px; }
+.summary button { margin-left: auto; color:var(--accent); font-weight: 600; padding: 6px; }
 .summary button:hover { color: var(--accent); }
 .summary button :last-child { transition: transform .25s var(--spring); }
 .summary button:hover :last-child { transform: translate(2px,-2px); }
@@ -384,7 +384,7 @@ h2 { font-size: 16px; margin: 0; }
 .chart-plot svg { display: block; width: 100%; max-height: 310px; }
 .chart-plot text { fill: var(--dim); font-size: 10px; }
 .chart-tip { position: absolute; top: 0; left: 50%; transform: translateX(-50%); white-space: nowrap; font-size: 12px;
-  background: var(--panel); box-shadow: 0 4px 20px #10182a21; padding: 7px 12px; border-radius: 16px; pointer-events: none; }
+  background: var(--panel); border: 1px solid var(--line); box-shadow: 0 6px 20px #10182a24; padding: 7px 13px; border-radius: 99px; pointer-events: none; }
 .draw-bars { transform-origin: 0 168px; animation: grow .42s var(--ease); }
 .draw-lines { animation: reveal .58s var(--ease); }
 .risk-panel { align-self:stretch; display:flex; flex-direction:column; padding:22px; gap:20px; }
@@ -396,7 +396,7 @@ h2 { font-size: 16px; margin: 0; }
 .risk-total .bar-track { height:12px; margin-top:12px; }
 .risk-tiles { flex:1; display:grid; }
 .risk-tiles > div { display:grid; grid-template-columns:1fr auto 65px; align-items:center; padding:13px 0; border-top:1px solid var(--line); }
-.risk-tiles small { text-align:right; color:var(--dim); font-size:13px; }
+.risk-tiles small { justify-self:end; background:var(--subtle); padding:3px 7px; border-radius:12px; text-align:right; color:var(--dim); font-size:13px; }
 .risk-tiles strong { font-size:18px; }
 .fields .card-head { min-height: 60px; color: var(--dim); font-size: 12px; }
 .fields h2 { color: var(--text); }

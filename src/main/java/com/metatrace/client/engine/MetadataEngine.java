@@ -170,18 +170,7 @@ public final class MetadataEngine {
             }
 
             // Atomic non-overwriting publish: 原名_clean.ext, 原名_clean_1.ext ...
-            Path finalOut = null;
-            for (int n = 0; n < 10000; n++) {
-                Path candidate = targetDir.resolve(baseName + "_clean" + (n == 0 ? "" : "_" + n) + ext);
-                try {
-                    finalOut = Files.move(tmp, candidate);
-                    break;
-                } catch (FileAlreadyExistsException ignored) {
-                }
-            }
-            if (finalOut == null) {
-                throw new IOException("目标目录同名副本过多，无法生成输出文件");
-            }
+            Path finalOut = publish(tmp, targetDir, baseName, ext);
 
             // Re-anchor afterScan path to final output path
             ScanResult verifiedAfter = new ScanResult(
@@ -215,6 +204,19 @@ public final class MetadataEngine {
         } finally {
             Files.deleteIfExists(tmp);
         }
+    }
+
+    // Serialize only name allocation and publication, not parsing or rechecking.
+    private static synchronized Path publish(Path tmp, Path dir, String base, String ext) throws IOException {
+        for (int n = 0; n < 10000; n++) {
+            Path candidate = dir.resolve(base + "_clean" + (n == 0 ? "" : "_" + n) + ext);
+            try {
+                return Files.move(tmp, candidate);
+            } catch (FileAlreadyExistsException ignored) {
+                // A previous file in the same or another batch used this name.
+            }
+        }
+        throw new IOException("目标目录同名副本过多，无法生成输出文件");
     }
 
     private static void processFile(Path src, Path out, String fmt, Set<String> removeKeys, Map<String, HitAccumulator> hits) throws Exception {
