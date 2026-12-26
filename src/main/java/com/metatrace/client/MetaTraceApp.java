@@ -232,8 +232,18 @@ public class MetaTraceApp extends Application {
         }
         formats.setAlignment(Pos.CENTER);
 
+        Group emblem = brandMark();
+        emblem.setScaleX(1.05);
+        emblem.setScaleY(1.05);
+        StackPane emblemWrap = new StackPane(emblem);
+        emblemWrap.setPrefSize(52, 52);
+        emblemWrap.setMinSize(52, 52);
+        emblemWrap.setMaxSize(52, 52);
+        emblemWrap.getStyleClass().add("emblem-chip");
+
         Label privacyPill = pill("原件绝不出本机 · 清除前后真实复检", "pill-green");
-        VBox zone = new VBox(15,
+        VBox zone = new VBox(14,
+            emblemWrap,
             privacyPill,
             lbl("将文档或照片拖放到此处", "heading"),
             lbl("批量检查隐藏的作者、设备与位置信息，复检通过后另存 _clean 副本，原件保持不变。", "soft"),
@@ -243,12 +253,35 @@ public class MetaTraceApp extends Application {
             loadDemo
         );
         zone.setAlignment(Pos.CENTER);
-        zone.setMaxSize(760, 390);
+        zone.setMaxWidth(820);
         zone.getStyleClass().add("zone");
 
-        StackPane wrap = new StackPane(zone);
-        wrap.setPadding(new Insets(26, 48, 26, 48));
+        HBox features = new HBox(14,
+            welcomeFeatureCard("真实元数据解析", "支持 Office 属性流、PDF Info/XMP、JPEG EXIF/GPS，默认隐私遮罩"),
+            welcomeFeatureCard("非破坏性复检", "先写临时文件并重新解析复检，确认清除后原子另存 _clean 副本"),
+            welcomeFeatureCard("脱敏摘要同步", "登录后实时同步策略与清理记录，断网按账号隔离排队一键补传")
+        );
+        features.setAlignment(Pos.CENTER);
+        features.setMaxWidth(820);
+
+        VBox content = new VBox(18, zone, features);
+        content.setAlignment(Pos.CENTER);
+        content.setMaxWidth(840);
+
+        StackPane wrap = new StackPane(content);
+        wrap.setPadding(new Insets(24, 48, 24, 48));
         return wrap;
+    }
+
+    private VBox welcomeFeatureCard(String titleText, String descText) {
+        Label t = lbl(titleText, "section-title");
+        Label d = lbl(descText, "muted");
+        d.setWrapText(true);
+        VBox card = new VBox(5, t, d);
+        card.getStyleClass().add("feature-card");
+        HBox.setHgrow(card, Priority.ALWAYS);
+        card.setPrefWidth(260);
+        return card;
     }
 
     private HBox buildWorkspaceView() {
@@ -470,7 +503,7 @@ public class MetaTraceApp extends Application {
             ext.getStyleClass().add("ext-" + item.format);
 
             Label name = lbl(item.name, "bold");
-            name.setMaxWidth(155);
+            name.setMaxWidth(172);
             name.setTooltip(new Tooltip(item.source != null ? item.source.toString() : item.name + " (演示样本)"));
 
             Label sub = lbl(item.sizeText + " · " + item.statusLabel(), "muted");

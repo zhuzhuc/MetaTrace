@@ -116,7 +116,7 @@ public class UserService {
                     throw new ApiException(HttpStatus.BAD_REQUEST, "SELF_DISABLE_FORBIDDEN", "禁止管理员停用自身账号");
                 }
                 if ("ADMIN".equals(target.getRole().getCode()) && target.isActive()
-                    && userRepo.countActiveByRoleCode("ADMIN") <= 1) {
+                    && userRepo.findActiveByRoleCodeForUpdate("ADMIN").size() <= 1) {
                     throw new ApiException(HttpStatus.BAD_REQUEST, "LAST_ADMIN_FORBIDDEN", "不得停用最后一位可用管理员");
                 }
                 target.setStatus("DISABLED");
@@ -163,7 +163,7 @@ public class UserService {
 
         String oldRole = target.getRole().getCode();
         if ("ADMIN".equals(oldRole) && !"ADMIN".equals(newRole.getCode()) && target.isActive()
-            && userRepo.countActiveByRoleCode("ADMIN") <= 1) {
+            && userRepo.findActiveByRoleCodeForUpdate("ADMIN").size() <= 1) {
             throw new ApiException(HttpStatus.BAD_REQUEST, "LAST_ADMIN_FORBIDDEN", "不得降级最后一位可用管理员");
         }
 

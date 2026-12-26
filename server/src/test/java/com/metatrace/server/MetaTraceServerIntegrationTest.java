@@ -287,7 +287,10 @@ class MetaTraceServerIntegrationTest {
         String adminToken = login("admin", "Admin@123456", "WEB").get("accessToken").asText();
         String aliceToken = login("alice", "Meta@123456", "DESKTOP").get("accessToken").asText();
 
-        // R02: Concurrent publish conflict -> second draft based on v1 fails with 409
+        int activeVer = om.readTree(mvc.perform(get("/api/v1/rules/active").header("Authorization", "Bearer " + adminToken))
+            .andExpect(status().isOk()).andReturn().getResponse().getContentAsString()).get("versionNumber").asInt();
+
+        // R02: Concurrent publish conflict -> second draft based on current active version fails with 409
         var items = List.of(
             Map.of("fieldKey", "gps", "fieldLabel", "GPS 坐标", "formats", "JPEG", "riskLevel", "HIGH", "enabled", true, "defaultClean", true, "sortOrder", 1),
             Map.of("fieldKey", "author", "fieldLabel", "作者", "formats", "DOCX,PDF", "riskLevel", "HIGH", "enabled", true, "defaultClean", true, "sortOrder", 2)
@@ -295,20 +298,21 @@ class MetaTraceServerIntegrationTest {
         long draft1 = om.readTree(mvc.perform(post("/api/v1/rules/drafts")
                 .header("Authorization", "Bearer " + adminToken)
                 .contentType(MediaType.APPLICATION_JSON)
-                .content(om.writeValueAsString(Map.of("baseVersionNumber", 1, "items", items))))
+                .content(om.writeValueAsString(Map.of("baseVersionNumber", activeVer, "items", items))))
             .andExpect(status().isCreated()).andReturn().getResponse().getContentAsString()).get("id").asLong();
         long draft2 = om.readTree(mvc.perform(post("/api/v1/rules/drafts")
                 .header("Authorization", "Bearer " + adminToken)
                 .contentType(MediaType.APPLICATION_JSON)
-                .content(om.writeValueAsString(Map.of("baseVersionNumber", 1, "items", items))))
+                .content(om.writeValueAsString(Map.of("baseVersionNumber", activeVer, "items", items))))
             .andExpect(status().isCreated()).andReturn().getResponse().getContentAsString()).get("id").asLong();
 
+        int publishedVer = activeVer + 1;
         mvc.perform(post("/api/v1/rules/drafts/" + draft1 + "/publish")
                 .header("Authorization", "Bearer " + adminToken)
                 .contentType(MediaType.APPLICATION_JSON)
                 .content(om.writeValueAsString(Map.of("reason", "提升作者为高风险"))))
             .andExpect(status().isOk())
-            .andExpect(jsonPath("$.versionNumber").value(2));
+            .andExpect(jsonPath("$.versionNumber").value(publishedVer));
 
         mvc.perform(post("/api/v1/rules/drafts/" + draft2 + "/publish")
                 .header("Authorization", "Bearer " + adminToken)
@@ -321,7 +325,7 @@ class MetaTraceServerIntegrationTest {
         Instant now = Instant.now();
         String payload1 = om.writeValueAsString(Map.of(
             "taskUuid", uuid,
-            "ruleVersionNumber", 2,
+            "ruleVersionNumber", publishedVer,
             "startedAt", now.minusSeconds(20).toString(),
             "completedAt", now.toString(),
             "summaryItems", List.of(Map.of(
@@ -338,7 +342,7 @@ class MetaTraceServerIntegrationTest {
 
         String alteredPayload = om.writeValueAsString(Map.of(
             "taskUuid", uuid,
-            "ruleVersionNumber", 2,
+            "ruleVersionNumber", publishedVer,
             "startedAt", now.minusSeconds(20).toString(),
             "completedAt", now.toString(),
             "summaryItems", List.of(Map.of(
@@ -431,5 +435,129 @@ class MetaTraceServerIntegrationTest {
             .andExpect(jsonPath("$.total").value(1))
             .andExpect(jsonPath("$.items[0].actorUsername").value("newuser01"))
             .andExpect(jsonPath("$.items[0].action").value("TASK_SUBMITTED"));
+    }
+
+    @Test
+    void p06_p11_p13_p14_p15_r01_userLifecycleBoundariesDualSessionAndRuleRollback() throws Exception {
+        String adminToken = login("admin", "Admin@123456", "WEB").get("accessToken").asText();
+
+        // P13: Username length boundaries (2 & 33 rejected; 3 & 32 accepted)
+        mvc.perform(post("/api/v1/users").header("Authorization", "Bearer " + adminToken)
+                .contentType(MediaType.APPLICATION_JSON)
+                .content(om.writeValueAsString(Map.of(
+                    "username", "ab", "displayName", "短名", "roleCode", "USER", "reason", "边界测试"))))
+            .andExpect(status().isBadRequest());
+        mvc.perform(post("/api/v1/users").header("Authorization", "Bearer " + adminToken)
+                .contentType(MediaType.APPLICATION_JSON)
+                .content(om.writeValueAsString(Map.of(
+                    "username", "a".repeat(33), "displayName", "超长名", "roleCode", "USER", "reason", "边界测试"))))
+            .andExpect(status().isBadRequest());
+
+        String name3 = "u03";
+        String name32 = "user_" + "x".repeat(27);
+        MvcResult u3Res = mvc.perform(post("/api/v1/users").header("Authorization", "Bearer " + adminToken)
+                .contentType(MediaType.APPLICATION_JSON)
+                .content(om.writeValueAsString(Map.of(
+                    "username", name3, "displayName", "三位账号", "roleCode", "USER", "reason", "P13边界"))))
+            .andExpect(status().isCreated()).andReturn();
+        long u3Id = om.readTree(u3Res.getResponse().getContentAsString()).get("user").get("id").asLong();
+        String u3InitPwd = om.readTree(u3Res.getResponse().getContentAsString()).get("initialPassword").asText();
+
+        mvc.perform(post("/api/v1/users").header("Authorization", "Bearer " + adminToken)
+                .contentType(MediaType.APPLICATION_JSON)
+                .content(om.writeValueAsString(Map.of(
+                    "username", name32, "displayName", "三十二位账号", "roleCode", "USER", "reason", "P13边界"))))
+            .andExpect(status().isCreated());
+
+        // P15: Password change length boundaries (7 & 65 rejected; 8 & 64 accepted; same password rejected)
+        String u3TempTok = login(name3, u3InitPwd, "WEB").get("accessToken").asText();
+        mvc.perform(post("/api/v1/auth/password").header("Authorization", "Bearer " + u3TempTok)
+                .contentType(MediaType.APPLICATION_JSON)
+                .content(om.writeValueAsString(Map.of("currentPassword", u3InitPwd, "newPassword", "Abc1234"))))
+            .andExpect(status().isBadRequest());
+        mvc.perform(post("/api/v1/auth/password").header("Authorization", "Bearer " + u3TempTok)
+                .contentType(MediaType.APPLICATION_JSON)
+                .content(om.writeValueAsString(Map.of("currentPassword", u3InitPwd, "newPassword", "A1" + "x".repeat(63)))))
+            .andExpect(status().isBadRequest());
+        mvc.perform(post("/api/v1/auth/password").header("Authorization", "Bearer " + u3TempTok)
+                .contentType(MediaType.APPLICATION_JSON)
+                .content(om.writeValueAsString(Map.of("currentPassword", u3InitPwd, "newPassword", u3InitPwd))))
+            .andExpect(status().isBadRequest());
+        mvc.perform(post("/api/v1/auth/password").header("Authorization", "Bearer " + u3TempTok)
+                .contentType(MediaType.APPLICATION_JSON)
+                .content(om.writeValueAsString(Map.of("currentPassword", u3InitPwd, "newPassword", "Pass1234"))))
+            .andExpect(status().isOk());
+
+        // P11: Dual-client session isolation (logout WEB keeps DESKTOP active)
+        String u3Web = login(name3, "Pass1234", "WEB").get("accessToken").asText();
+        String u3Desktop = login(name3, "Pass1234", "DESKTOP").get("accessToken").asText();
+        mvc.perform(post("/api/v1/auth/logout").header("Authorization", "Bearer " + u3Web))
+            .andExpect(status().isOk());
+        mvc.perform(get("/api/v1/auth/me").header("Authorization", "Bearer " + u3Web))
+            .andExpect(status().isUnauthorized());
+        mvc.perform(get("/api/v1/auth/me").header("Authorization", "Bearer " + u3Desktop))
+            .andExpect(status().isOk());
+
+        // P06 + P13: Disable user revokes remaining DESKTOP session; disabled user cannot be unlocked or reused
+        mvc.perform(patch("/api/v1/users/" + u3Id + "/status").header("Authorization", "Bearer " + adminToken)
+                .contentType(MediaType.APPLICATION_JSON)
+                .content(om.writeValueAsString(Map.of("action", "DISABLE", "reason", "离职停用"))))
+            .andExpect(status().isOk());
+        mvc.perform(get("/api/v1/auth/me").header("Authorization", "Bearer " + u3Desktop))
+            .andExpect(status().isUnauthorized());
+        mvc.perform(patch("/api/v1/users/" + u3Id + "/status").header("Authorization", "Bearer " + adminToken)
+                .contentType(MediaType.APPLICATION_JSON)
+                .content(om.writeValueAsString(Map.of("action", "UNLOCK", "reason", "尝试误解锁已停用账号"))))
+            .andExpect(status().isBadRequest());
+        mvc.perform(post("/api/v1/users").header("Authorization", "Bearer " + adminToken)
+                .contentType(MediaType.APPLICATION_JSON)
+                .content(om.writeValueAsString(Map.of(
+                    "username", name3, "displayName", "重复账号", "roleCode", "USER", "reason", "测试不可复用"))))
+            .andExpect(status().isConflict());
+
+        // P15: Admin resets password -> revokes old session & sets mustChangePassword
+        mvc.perform(patch("/api/v1/users/" + u3Id + "/status").header("Authorization", "Bearer " + adminToken)
+                .contentType(MediaType.APPLICATION_JSON)
+                .content(om.writeValueAsString(Map.of("action", "ENABLE", "reason", "重新启用"))))
+            .andExpect(status().isOk());
+        String u3BeforeReset = login(name3, "Pass1234", "DESKTOP").get("accessToken").asText();
+        MvcResult resetRes = mvc.perform(post("/api/v1/users/" + u3Id + "/reset-password").header("Authorization", "Bearer " + adminToken)
+                .contentType(MediaType.APPLICATION_JSON)
+                .content(om.writeValueAsString(Map.of("reason", "忘记密码申请重置"))))
+            .andExpect(status().isOk()).andReturn();
+        String resetPwd = om.readTree(resetRes.getResponse().getContentAsString()).get("initialPassword").asText();
+        mvc.perform(get("/api/v1/auth/me").header("Authorization", "Bearer " + u3BeforeReset))
+            .andExpect(status().isUnauthorized());
+        String u3AfterReset = login(name3, resetPwd, "WEB").get("accessToken").asText();
+        mvc.perform(post("/api/v1/auth/password").header("Authorization", "Bearer " + u3AfterReset)
+                .contentType(MediaType.APPLICATION_JSON)
+                .content(om.writeValueAsString(Map.of("currentPassword", resetPwd, "newPassword", "A1" + "z".repeat(62)))))
+            .andExpect(status().isOk());
+
+        // P06: Role change revokes active session immediately
+        String u3RoleSess = login(name3, "A1" + "z".repeat(62), "DESKTOP").get("accessToken").asText();
+        mvc.perform(patch("/api/v1/users/" + u3Id + "/role").header("Authorization", "Bearer " + adminToken)
+                .contentType(MediaType.APPLICATION_JSON)
+                .content(om.writeValueAsString(Map.of("roleCode", "AUDITOR", "reason", "转岗审计员"))))
+            .andExpect(status().isOk());
+        mvc.perform(get("/api/v1/auth/me").header("Authorization", "Bearer " + u3RoleSess))
+            .andExpect(status().isUnauthorized());
+
+        // R01: Rollback creates a new higher version number without altering historical versions
+        JsonNode versionsBefore = om.readTree(mvc.perform(get("/api/v1/rules/versions").header("Authorization", "Bearer " + adminToken))
+            .andExpect(status().isOk()).andReturn().getResponse().getContentAsString());
+        long v1Id = -1;
+        int maxVer = 0;
+        for (JsonNode v : versionsBefore) {
+            maxVer = Math.max(maxVer, v.get("versionNumber").asInt());
+            if (v.get("versionNumber").asInt() == 1) v1Id = v.get("id").asLong();
+        }
+        assertThat(v1Id).isGreaterThan(0);
+        mvc.perform(post("/api/v1/rules/versions/" + v1Id + "/rollback").header("Authorization", "Bearer " + adminToken)
+                .contentType(MediaType.APPLICATION_JSON)
+                .content(om.writeValueAsString(Map.of("reason", "回滚至初始基线 v1"))))
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$.versionNumber").value(maxVer + 1))
+            .andExpect(jsonPath("$.sourceVersionNumber").value(1));
     }
 }

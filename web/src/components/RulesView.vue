@@ -45,6 +45,40 @@ const diffSummary = computed(() => {
   return changes
 })
 
+interface VersionDiffRow {
+  fieldKey: string
+  fieldLabel: string
+  details: string[]
+}
+
+const historyDiff = computed<VersionDiffRow[]>(() => {
+  if (!activeVersion.value || !viewingVersion.value || viewingVersion.value.id === activeVersion.value.id) return []
+  const actMap = new Map(activeVersion.value.items.map(i => [i.fieldKey, i]))
+  const viewMap = new Map(viewingVersion.value.items.map(i => [i.fieldKey, i]))
+  const keys = Array.from(new Set([...actMap.keys(), ...viewMap.keys()]))
+  const rows: VersionDiffRow[] = []
+  for (const key of keys) {
+    const hist = viewMap.get(key)
+    const cur = actMap.get(key)
+    const details: string[] = []
+    if (!hist && cur) {
+      details.push('该历史版本不含此字段')
+    } else if (hist && !cur) {
+      details.push('当前生效版本已移除此字段')
+    } else if (hist && cur) {
+      if (hist.enabled !== cur.enabled) details.push(`启用状态：${hist.enabled ? '启用' : '停用'}（生效版为${cur.enabled ? '启用' : '停用'}）`)
+      if (hist.riskLevel !== cur.riskLevel) details.push(`风险等级：${riskLabel(hist.riskLevel)}（生效版为${riskLabel(cur.riskLevel)}）`)
+      if (hist.defaultClean !== cur.defaultClean) details.push(`默认清理：${hist.defaultClean ? '勾选' : '保留'}（生效版为${cur.defaultClean ? '勾选' : '保留'}）`)
+    }
+    if (details.length) {
+      rows.push({ fieldKey: key, fieldLabel: hist?.fieldLabel ?? cur?.fieldLabel ?? key, details })
+    }
+  }
+  return rows
+})
+
+const historyDiffKeys = computed(() => new Set(historyDiff.value.map(d => d.fieldKey)))
+
 async function load() {
   loading.value = true
   error.value = ''
@@ -150,6 +184,20 @@ onMounted(load)
           <span v-if="viewingVersion.sourceVersionNumber" class="pill pill-amber" style="margin-left: 8px;">回滚自 v{{ viewingVersion.sourceVersionNumber }}</span>
         </div>
 
+        <div v-if="viewingVersion && activeVersion && !viewingVersion.active" class="version-compare">
+          <div class="compare-head">
+            <strong>版本对比：历史 v{{ viewingVersion.versionNumber }} vs 当前生效 v{{ activeVersion.versionNumber }}</strong>
+            <span class="pill" :class="historyDiff.length ? 'pill-amber' : 'pill-green'">
+              {{ historyDiff.length ? `${historyDiff.length} 项字段差异` : '与生效版配置一致' }}
+            </span>
+          </div>
+          <ul v-if="historyDiff.length" class="compare-list">
+            <li v-for="d in historyDiff" :key="d.fieldKey">
+              <strong>{{ d.fieldLabel }}</strong>：{{ d.details.join('；') }}
+            </li>
+          </ul>
+        </div>
+
         <div class="table-wrap">
           <table>
             <thead>
@@ -165,10 +213,14 @@ onMounted(load)
               <tr
                 v-for="r in (canPublish && viewingVersion?.active ? draftItems : (viewingVersion?.items || []))"
                 :key="r.fieldKey"
+                :class="{ 'diff-row': !viewingVersion?.active && historyDiffKeys.has(r.fieldKey) }"
                 :style="{ opacity: r.enabled ? 1 : 0.52 }"
               >
                 <td>
-                  <strong>{{ r.fieldLabel }}</strong>
+                  <div style="display:flex;align-items:center;gap:6px;">
+                    <strong>{{ r.fieldLabel }}</strong>
+                    <span v-if="!viewingVersion?.active && historyDiffKeys.has(r.fieldKey)" class="pill pill-amber">差异</span>
+                  </div>
                   <div class="mono" style="font-size: 11px; color: var(--dim);">{{ r.fieldKey }}</div>
                 </td>
                 <td style="white-space:normal; min-width:140px">
@@ -308,3 +360,28 @@ onMounted(load)
     </div>
   </div>
 </template>
+
+<style scoped>
+.version-compare {
+  padding: 13px 20px;
+  border-bottom: 1px solid var(--line);
+  background: color-mix(in srgb, var(--amber-bg) 42%, var(--panel));
+  font-size: 12.5px;
+}
+.compare-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+.compare-list {
+  margin: 8px 0 0 18px;
+  padding: 0;
+  color: var(--text-soft);
+  line-height: 1.7;
+}
+.diff-row {
+  background: color-mix(in srgb, var(--amber-bg) 35%, transparent);
+}
+</style>

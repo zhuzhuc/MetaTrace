@@ -155,8 +155,13 @@ function display(v:string){return plain.value?v:'••••••'}
   <input hidden ref="picker" type="file" accept=".docx,.xlsx,.pptx,.pdf,.jpeg,.jpg" @change="load(($event.target as HTMLInputElement).files)">
   <div class="page-head">
     <div><h1>文件工作台</h1><p class="page-sub">检查并清理文件中隐藏的作者、设备和位置信息</p></div>
-    <span class="pill pill-green"><LockKeyhole/>仅在浏览器处理</span>
+    <span class="pill pill-green"><LockKeyhole/>仅在浏览器本地处理</span>
   </div>
+  <ol class="stepper" aria-label="清理流程">
+    <li :class="{ active: !file, done: !!file }"><span>1</span>导入本机文件</li>
+    <li :class="{ active: !!file && !url, done: !!url }"><span>2</span>勾选风险元数据</li>
+    <li :class="{ active: !!url, done: !!syncedTask }"><span>3</span>复检下载并同步记录</li>
+  </ol>
   <div v-if="error" class="alert alert-error" role="alert">{{error}}</div>
   <div v-if="busy" class="paper waiting" role="status"><LoaderCircle class="spin"/>{{busy}}
     <progress :value="percent" max="100" aria-label="读取进度"/>
@@ -188,7 +193,17 @@ function display(v:string){return plain.value?v:'••••••'}
       <tbody><tr v-for="r in fields" :key="r.fieldKey"><td><input type="checkbox" :aria-label="r.fieldLabel" :value="r.fieldKey" v-model="chosen" :disabled="!!url"></td>
       <td>{{r.fieldLabel}}</td><td><span class="pill" :class="riskClass(r.riskLevel)">{{riskLabel(r.riskLevel)}}</span></td>
       <td class="value">{{display(before[r.fieldKey])}}</td>
-      <td class="value">{{url?(after[r.fieldKey]?display(after[r.fieldKey]):'已清除'):chosen.includes(r.fieldKey)?'清除':'保留'}}</td></tr></tbody></table>
+      <td class="value">
+        <template v-if="url">
+          <span v-if="!after[r.fieldKey]" class="pill pill-green"><Check/>已清除</span>
+          <span v-else class="kept-val">{{display(after[r.fieldKey])}}</span>
+        </template>
+        <template v-else>
+          <span class="pill" :class="chosen.includes(r.fieldKey) ? 'pill-blue' : 'pill-muted'">
+            {{chosen.includes(r.fieldKey) ? '待清除' : '保留'}}
+          </span>
+        </template>
+      </td></tr></tbody></table>
     </div>
     <p v-else class="empty-state">浏览器支持范围内未命中当前规则。</p>
     <div class="actions" v-if="fields.length">
@@ -220,7 +235,21 @@ function display(v:string){return plain.value?v:'••••••'}
 <style scoped>
 .studio{max-width:1320px;margin:0 auto}
 .studio .page-sub{margin:4px 0 0}
-.studio .page-head .pill{padding:6px 11px}
+.studio .page-head .pill{padding:6px 12px}
+.stepper{
+  list-style:none;margin:0 0 18px;padding:10px 16px;display:flex;align-items:center;gap:18px;flex-wrap:wrap;
+  background:var(--panel);border:1px solid var(--line);border-radius:16px;box-shadow:var(--shadow);font-size:13px;color:var(--dim);
+}
+.stepper li{display:inline-flex;align-items:center;gap:8px;font-weight:550;transition:color .2s}
+.stepper li span{
+  width:22px;height:22px;border-radius:50%;display:grid;place-items:center;font-size:12px;font-weight:700;
+  background:var(--rail);color:var(--dim);
+}
+.stepper li.active{color:var(--text)}
+.stepper li.active span{background:var(--primary);color:white}
+.stepper li.done{color:var(--green)}
+.stepper li.done span{background:var(--green-bg);color:var(--green)}
+.kept-val{color:var(--amber);font-weight:520}
 .paper{background:var(--panel);border:1px solid var(--line);border-radius:var(--radius);overflow:hidden;box-shadow:var(--shadow)}
 .landing,.waiting{min-height:clamp(340px,43vh,440px);display:flex;flex-direction:column;justify-content:center;align-items:center;text-align:center;padding:24px}
 .landing{background:radial-gradient(520px 240px at 50% 0%, color-mix(in srgb, var(--accent) 6%, transparent), transparent 72%), var(--panel);outline:1.5px dashed var(--line-strong);outline-offset:-13px}

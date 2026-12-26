@@ -103,7 +103,7 @@ async function doLogout() {
     await api.logout()
   } catch {
     clearView()
-    showToast('本地视图已关闭，未能确认服务端注销。请检查网络后重试。', false)
+    showToast('已退出本机，服务器会话撤销未确认，请检查网络后重试。', false)
     return
   }
   clearView()

@@ -177,7 +177,10 @@ const riskTotal = computed(() => riskDist.value.reduce((sum, item) => sum + (ite
 
     <div v-else-if="loading" class="card empty-state" role="status">正在加载风险概览…</div>
     <template v-else-if="stats">
-    <div v-if="!stats.totalTasks" class="alert alert-info">该时段没有任务，请调整日期或在文件工作台、桌面端清理文件后同步脱敏摘要。</div>
+    <div v-if="!stats.totalTasks" class="alert alert-info">
+      <span>该时段没有任务，请调整日期或在文件工作台、桌面端清理文件后同步脱敏摘要。</span>
+      <button v-if="user.permissions.includes('task:create')" class="btn btn-sm" style="margin-left:auto" @click="emit('navigate','workspace')">前往文件工作台</button>
+    </div>
     <section class="summary" aria-label="任务摘要">
       <strong><ListChecks />{{ user.dataScope === 'SELF' ? '我的任务' : '全部任务' }} {{ stats.totalTasks }}</strong>
       <span>命中文件 <b>{{ stats.hitFiles }}</b></span>
@@ -195,7 +198,10 @@ const riskTotal = computed(() => riskDist.value.reduce((sum, item) => sum + (ite
         class="kpi-card"
         @click="emit('navigate', 'tasks', { ...range, metric: k.metric })"
       >
-        <div class="kpi-top"><component :is="k.icon" :style="{color:k.color}" />{{ k.label }}<ArrowUpRight /></div>
+        <div class="kpi-top">
+          <span class="kpi-icon" :style="{ color: k.color, background: `color-mix(in srgb, ${k.color} 12%, transparent)` }"><component :is="k.icon" /></span>
+          {{ k.label }}<ArrowUpRight />
+        </div>
         <div class="kpi-value">{{ k.value }}</div>
         <div class="kpi-hint">{{ k.hint }}</div>
       </button>
@@ -323,7 +329,13 @@ const riskTotal = computed(() => riskDist.value.reduce((sum, item) => sum + (ite
       </div>
     </div>
     <section class="card card-table fields">
-      <div class="card-head"><h2>高频字段</h2><span>已清理 / 命中</span></div>
+      <div class="card-head">
+        <h2>高频字段</h2>
+        <div class="field-legend">
+          <span><i class="dot" style="background: var(--ink)" />已清理</span>
+          <span><i class="dot" style="background: #ffb856" />残留</span>
+        </div>
+      </div>
       <div v-if="!stats.fieldDistribution?.length" class="empty-state">该时段没有字段统计</div>
       <div v-for="f in stats.fieldDistribution.slice(0, 5)" :key="f.fieldKey" class="bar-row">
         <span>{{ f.fieldLabel }}</span>
@@ -370,9 +382,14 @@ const riskTotal = computed(() => riskDist.value.reduce((sum, item) => sum + (ite
 .kpi-card:is(:hover,:focus-visible)::before { opacity: .63; }
 .kpi-card:focus-visible { outline-offset: -4px; }
 .kpi-top { justify-content: flex-start; gap: 8px; font-size: 13px; font-weight: 600; }
-.kpi-top svg:last-child { margin-left: auto; opacity: 0; transform: translate(-4px,4px); transition: .26s var(--ease); }
+.kpi-icon {
+  width: 28px; height: 28px; border-radius: 9px; display: inline-grid; place-items: center; flex-shrink: 0;
+}
+.kpi-top > svg:last-child { margin-left: auto; opacity: 0; transform: translate(-4px,4px); transition: .26s var(--ease); }
 .kpi-card:is(:hover,:focus-visible) .kpi-top { color: var(--accent); }
-.kpi-card:is(:hover,:focus-visible) svg:last-child { opacity: 1; transform: none; }
+.kpi-card:is(:hover,:focus-visible) > .kpi-top > svg:last-child { opacity: 1; transform: none; }
+.field-legend { display: flex; align-items: center; gap: 12px; font-size: 12px; color: var(--dim); }
+.field-legend span { display: inline-flex; align-items: center; gap: 5px; }
 .kpi-value { font-size: clamp(28px,2.6vw,40px); }
 .plot-head { margin: 18px 24px 4px; font-size: 12px; color: var(--dim); gap: 16px; }
 .plot-head h2 { color: var(--text); margin-right: auto; }
@@ -393,7 +410,8 @@ h2 { font-size: 16px; margin: 0; }
 .risk-head button:hover { color:var(--accent); transform:translate(1px,-1px); }
 .risk-total { color:var(--dim); font-size:13px; margin:auto 0; }
 .risk-total strong { font-size:36px; color:var(--text); margin-right:5px; }
-.risk-total .bar-track { height:12px; margin-top:12px; }
+.risk-total .bar-track { height:12px; margin-top:12px; gap: 3px; background: var(--rail); padding: 2px; }
+.risk-total .bar-track i { border-radius: 99px; }
 .risk-tiles { flex:1; display:grid; }
 .risk-tiles > div { display:grid; grid-template-columns:1fr auto 65px; align-items:center; padding:13px 0; border-top:1px solid var(--line); }
 .risk-tiles small { justify-self:end; background:var(--subtle); padding:3px 7px; border-radius:12px; text-align:right; color:var(--dim); font-size:13px; }

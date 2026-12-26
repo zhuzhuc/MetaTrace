@@ -71,8 +71,24 @@
     -fx-border-width: 1.5;
     -fx-border-radius: 22;
     -fx-background-radius: 22;
-    -fx-padding: 36;
+    -fx-padding: 32 36;
     -fx-effect: dropshadow(gaussian, #254a9a13, 28, 0, 0, 8);
+}
+.emblem-chip {
+    -fx-background-color: #eef4ff;
+    -fx-border-color: #d2e1ff;
+    -fx-border-radius: 15;
+    -fx-background-radius: 15;
+    -fx-border-width: 1;
+}
+.feature-card {
+    -fx-background-color: #ffffff;
+    -fx-border-color: #e6e6ea;
+    -fx-border-radius: 16;
+    -fx-background-radius: 16;
+    -fx-border-width: 1;
+    -fx-padding: 14 16;
+    -fx-effect: dropshadow(gaussian, #17182b08, 12, 0, 0, 3);
 }
 
 .zone:hover {

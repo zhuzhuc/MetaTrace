@@ -250,4 +250,48 @@ class MetadataEngineTest {
         assertNotEquals(existing.getFileName().toString(), res.outputPath().getFileName().toString());
         assertEquals(hashBefore, MetadataEngine.sha256(normal), "原件哈希必须保持不变");
     }
+
+    @Test
+    void f01_xlsxAndPptxCleanPropertiesAndPreserveContent() throws Exception {
+        RuleSet rules = RuleSet.builtInDefault();
+
+        // XLSX with worksheet formula + author & company metadata
+        Path xlsx = dir.resolve("财务报表.xlsx");
+        try (var zos = new ZipOutputStream(Files.newOutputStream(xlsx))) {
+            putZip(zos, "[Content_Types].xml", "<Types xmlns=\"http://schemas.openxmlformats.org/package/2006/content-types\"/>");
+            putZip(zos, "xl/workbook.xml", "<workbook xmlns=\"http://schemas.openxmlformats.org/spreadsheetml/2006/main\"/>");
+            putZip(zos, "xl/worksheets/sheet1.xml", "<worksheet><sheetData><row r=\"1\"><c r=\"A1\"><f>SUM(B1:B5)</f></c></row></sheetData></worksheet>");
+            putZip(zos, "docProps/core.xml", "<cp:coreProperties xmlns:cp=\"http://schemas.openxmlformats.org/package/2006/metadata/core-properties\" xmlns:dc=\"http://purl.org/dc/elements/1.1/\"><dc:creator>王财务</dc:creator></cp:coreProperties>");
+            putZip(zos, "docProps/app.xml", "<Properties xmlns=\"http://schemas.openxmlformats.org/officeDocument/2006/extended-properties\"><Company>净迹集团</Company></Properties>");
+        }
+        ScanResult xlsxScan = MetadataEngine.scan(xlsx, rules);
+        assertEquals(2, xlsxScan.entries().size());
+        CleanResult xlsxClean = MetadataEngine.clean(xlsxScan, Set.of("author", "company"), null, rules);
+        assertEquals("CLEANED", xlsxClean.cleanOutcome());
+        assertEquals("财务报表_clean.xlsx", xlsxClean.outputPath().getFileName().toString());
+        assertEquals(xlsxScan.sha256(), MetadataEngine.sha256(xlsx));
+        try (var zf = new java.util.zip.ZipFile(xlsxClean.outputPath().toFile())) {
+            String sheet = new String(zf.getInputStream(zf.getEntry("xl/worksheets/sheet1.xml")).readAllBytes(), StandardCharsets.UTF_8);
+            assertTrue(sheet.contains("SUM(B1:B5)"), "XLSX 公式内容应完整保留");
+        }
+
+        // PPTX with slide text + author & machine_name metadata
+        Path pptx = dir.resolve("汇报演示.pptx");
+        try (var zos = new ZipOutputStream(Files.newOutputStream(pptx))) {
+            putZip(zos, "[Content_Types].xml", "<Types xmlns=\"http://schemas.openxmlformats.org/package/2006/content-types\"/>");
+            putZip(zos, "ppt/presentation.xml", "<p:presentation xmlns:p=\"http://schemas.openxmlformats.org/presentationml/2006/main\"/>");
+            putZip(zos, "ppt/slides/slide1.xml", "<p:sld xmlns:p=\"http://schemas.openxmlformats.org/presentationml/2006/main\"><a:t>核心汇报正文</a:t></p:sld>");
+            putZip(zos, "docProps/core.xml", "<cp:coreProperties xmlns:cp=\"http://schemas.openxmlformats.org/package/2006/metadata/core-properties\" xmlns:dc=\"http://purl.org/dc/elements/1.1/\"><dc:creator>李汇报</dc:creator></cp:coreProperties>");
+            putZip(zos, "docProps/custom.xml", "<Properties xmlns=\"http://schemas.openxmlformats.org/officeDocument/2006/custom-properties\" xmlns:vt=\"http://schemas.openxmlformats.org/officeDocument/2006/docPropsVTypes\"><property fmtid=\"{D5CDD505-2E9C-101B-9397-08002B2CF9AE}\" pid=\"2\" name=\"MachineName\"><vt:lpwstr>MAC-STUDIO-01</vt:lpwstr></property></Properties>");
+        }
+        ScanResult pptxScan = MetadataEngine.scan(pptx, rules);
+        assertEquals("HIGH", pptxScan.highestRisk());
+        CleanResult pptxClean = MetadataEngine.clean(pptxScan, Set.of("author", "machine_name"), null, rules);
+        assertEquals("CLEANED", pptxClean.cleanOutcome());
+        assertEquals("汇报演示_clean.pptx", pptxClean.outputPath().getFileName().toString());
+        try (var zf = new java.util.zip.ZipFile(pptxClean.outputPath().toFile())) {
+            String slide = new String(zf.getInputStream(zf.getEntry("ppt/slides/slide1.xml")).readAllBytes(), StandardCharsets.UTF_8);
+            assertTrue(slide.contains("核心汇报正文"), "PPTX 幻灯片文本应完整保留");
+        }
+    }
 }
