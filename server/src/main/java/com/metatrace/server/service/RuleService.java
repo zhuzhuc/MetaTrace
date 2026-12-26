@@ -21,19 +21,19 @@ import java.util.*;
 public class RuleService {
     private static final Set<String> VALID_RISKS = Set.of("HIGH", "MEDIUM", "LOW");
     private static final Map<String, Set<String>> ALLOWED_FIELD_FORMATS = Map.ofEntries(
-        Map.entry("gps", Set.of("JPEG")),
+        Map.entry("gps", Set.of("JPEG", "PNG")),
         Map.entry("machine_name", Set.of("DOCX", "XLSX", "PPTX")),
-        Map.entry("author", Set.of("DOCX", "XLSX", "PPTX", "PDF", "JPEG")),
+        Map.entry("author", Set.of("DOCX", "XLSX", "PPTX", "PDF", "JPEG", "PNG")),
         Map.entry("last_modified_by", Set.of("DOCX", "XLSX", "PPTX")),
         Map.entry("company", Set.of("DOCX", "XLSX", "PPTX")),
-        Map.entry("device_model", Set.of("JPEG")),
-        Map.entry("camera_make", Set.of("JPEG")),
-        Map.entry("capture_time", Set.of("JPEG")),
-        Map.entry("software", Set.of("PDF", "DOCX", "XLSX", "PPTX")),
-        Map.entry("title", Set.of("PDF", "DOCX", "XLSX", "PPTX")),
-        Map.entry("subject", Set.of("PDF", "DOCX", "XLSX", "PPTX")),
-        Map.entry("keywords", Set.of("PDF", "DOCX", "XLSX", "PPTX")),
-        Map.entry("created_time", Set.of("DOCX", "XLSX", "PPTX", "PDF"))
+        Map.entry("device_model", Set.of("JPEG", "PNG")),
+        Map.entry("camera_make", Set.of("JPEG", "PNG")),
+        Map.entry("capture_time", Set.of("JPEG", "PNG")),
+        Map.entry("software", Set.of("PDF", "DOCX", "XLSX", "PPTX", "PNG")),
+        Map.entry("title", Set.of("PDF", "DOCX", "XLSX", "PPTX", "PNG")),
+        Map.entry("subject", Set.of("PDF", "DOCX", "XLSX", "PPTX", "PNG")),
+        Map.entry("keywords", Set.of("PDF", "DOCX", "XLSX", "PPTX", "PNG")),
+        Map.entry("created_time", Set.of("DOCX", "XLSX", "PPTX", "PDF", "PNG"))
     );
 
     private final RuleVersionRepository versionRepo;

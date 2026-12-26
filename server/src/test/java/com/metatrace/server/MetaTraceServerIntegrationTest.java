@@ -560,4 +560,70 @@ class MetaTraceServerIntegrationTest {
             .andExpect(jsonPath("$.versionNumber").value(maxVer + 1))
             .andExpect(jsonPath("$.sourceVersionNumber").value(1));
     }
+
+    @Test
+    void extendedFeatures_sessionManagementAuditOverviewAndPngTaskSubmission() throws Exception {
+        String aliceWeb = login("alice", "Meta@123456", "WEB").get("accessToken").asText();
+        String aliceDesktop = login("alice", "Meta@123456", "DESKTOP").get("accessToken").asText();
+        String bobWeb = login("bob", "Meta@123456", "WEB").get("accessToken").asText();
+        String adminWeb = login("admin", "Admin@123456", "WEB").get("accessToken").asText();
+        String auditorWeb = login("auditor", "Meta@123456", "WEB").get("accessToken").asText();
+
+        // 1. Active sessions list shows >= 2 sessions for alice and marks current
+        JsonNode sessions = om.readTree(mvc.perform(get("/api/v1/auth/sessions").header("Authorization", "Bearer " + aliceWeb))
+            .andExpect(status().isOk()).andReturn().getResponse().getContentAsString());
+        assertThat(sessions.size()).isGreaterThanOrEqualTo(2);
+        String aliceOtherSid = null;
+        for (JsonNode s : sessions) {
+            if (!s.get("current").asBoolean()) {
+                aliceOtherSid = s.get("id").asText();
+                break;
+            }
+        }
+        assertThat(aliceOtherSid).isNotBlank();
+
+        // Bob cannot revoke Alice's session -> 404
+        mvc.perform(delete("/api/v1/auth/sessions/" + aliceOtherSid).header("Authorization", "Bearer " + bobWeb))
+            .andExpect(status().isNotFound());
+
+        // Alice revokes other sessions -> desktop token immediately 401, web token stays 200
+        mvc.perform(delete("/api/v1/auth/sessions/others").header("Authorization", "Bearer " + aliceWeb))
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$.revokedCount").isNumber());
+        mvc.perform(get("/api/v1/auth/me").header("Authorization", "Bearer " + aliceDesktop))
+            .andExpect(status().isUnauthorized());
+        mvc.perform(get("/api/v1/auth/me").header("Authorization", "Bearer " + aliceWeb))
+            .andExpect(status().isOk());
+
+        // 2. Audit security overview strictly auditor-only
+        mvc.perform(get("/api/v1/audit/overview").header("Authorization", "Bearer " + adminWeb))
+            .andExpect(status().isForbidden());
+        mvc.perform(get("/api/v1/audit/overview").header("Authorization", "Bearer " + aliceWeb))
+            .andExpect(status().isForbidden());
+        mvc.perform(get("/api/v1/audit/overview").header("Authorization", "Bearer " + auditorWeb))
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$.totalEvents").isNumber())
+            .andExpect(jsonPath("$.authDeniedCount").isNumber());
+
+        // 3. PNG task submission accepted by strict whitelist
+        Instant now = Instant.now();
+        mvc.perform(post("/api/v1/tasks").header("Authorization", "Bearer " + aliceWeb)
+                .header("X-MetaTrace-Client", "WEB")
+                .contentType(MediaType.APPLICATION_JSON)
+                .content(om.writeValueAsString(Map.of(
+                    "taskUuid", UUID.randomUUID().toString(),
+                    "ruleVersionNumber", 1,
+                    "startedAt", now.minusSeconds(5).toString(),
+                    "completedAt", now.toString(),
+                    "summaryItems", List.of(Map.of(
+                        "fileFormat", "PNG", "detectStatus", "SCANNED", "cleanOutcome", "CLEANED",
+                        "riskBefore", "MEDIUM", "riskAfter", "NONE", "fileCount", 1
+                    )),
+                    "fieldStats", List.of(Map.of(
+                        "fieldKey", "author", "fieldLabel", "作者", "hitCount", 1, "cleanedCount", 1, "residualCount", 0
+                    ))
+                ))))
+            .andExpect(status().isCreated())
+            .andExpect(jsonPath("$.summary.primaryFormat").value("PNG"));
+    }
 }

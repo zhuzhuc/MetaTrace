@@ -248,6 +248,7 @@
 .ext-PPTX { -fx-background-color: #3e281d; -fx-text-fill: #ffb282; }
 .ext-PDF  { -fx-background-color: #44212e; -fx-text-fill: #ff99ad; }
 .ext-JPEG { -fx-background-color: #30274c; -fx-text-fill: #cab4ff; }
+.ext-PNG  { -fx-background-color: #133148; -fx-text-fill: #7dd3fc; }
 
 /* Crisp Bordered Status Pills */
 .pill {

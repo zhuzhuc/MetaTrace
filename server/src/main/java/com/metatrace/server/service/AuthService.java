@@ -233,6 +233,46 @@ public class AuthService {
         auditService.recordInTx("LOGIN", principal, "LOGOUT", "SESSION", principal.sessionId(), "SUCCESS", "主动注销当前会话");
     }
 
+    @Transactional(readOnly = true)
+    public List<SessionItemDto> listMySessions(AuthPrincipal principal) {
+        return sessionRepo.findByUserIdAndRevokedFalseAndExpiresAtAfterOrderByLastActiveAtDesc(principal.userId(), Instant.now())
+            .stream()
+            .map(s -> new SessionItemDto(
+                s.getId(),
+                s.getClientType(),
+                s.getIpAddress(),
+                s.getUserAgent(),
+                s.getCreatedAt(),
+                s.getLastActiveAt(),
+                s.getExpiresAt(),
+                s.getId().equals(principal.sessionId())
+            ))
+            .toList();
+    }
+
+    @Transactional
+    public void revokeMySession(AuthPrincipal principal, String sessionId) {
+        UserSession target = sessionRepo.findByIdAndUserId(sessionId, principal.userId())
+            .orElseThrow(() -> new ApiException(HttpStatus.NOT_FOUND, "SESSION_NOT_FOUND", "会话不存在"));
+        if (!target.isRevoked()) {
+            target.setRevoked(true);
+            target.setRevokedAt(Instant.now());
+            sessionRepo.save(target);
+            auditService.recordInTx("LOGIN", principal, "SESSION_REVOKED", "SESSION", target.getId(),
+                "SUCCESS", "用户主动下线终端会话 (" + target.getClientType() + ")");
+        }
+    }
+
+    @Transactional
+    public int revokeOtherSessions(AuthPrincipal principal) {
+        int count = sessionRepo.revokeOthersByUserId(principal.userId(), principal.sessionId(), Instant.now());
+        if (count > 0) {
+            auditService.recordInTx("LOGIN", principal, "OTHER_SESSIONS_REVOKED", "SESSION", principal.sessionId(),
+                "SUCCESS", "用户一键下线其他 " + count + " 个在线终端会话");
+        }
+        return count;
+    }
+
     private void validatePasswordStrength(String pwd) {
         boolean hasLetter = pwd.chars().anyMatch(Character::isLetter);
         boolean hasDigit = pwd.chars().anyMatch(Character::isDigit);

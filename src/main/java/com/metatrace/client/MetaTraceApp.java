@@ -246,7 +246,7 @@ public class MetaTraceApp extends Application {
         actions.setAlignment(Pos.CENTER);
 
         HBox formats = hbox(6);
-        for (String type : List.of("DOCX", "XLSX", "PPTX", "PDF", "JPEG")) {
+        for (String type : List.of("DOCX", "XLSX", "PPTX", "PDF", "JPEG", "PNG")) {
             formats.getChildren().add(lbl(type, "format-chip"));
         }
         formats.setAlignment(Pos.CENTER);
@@ -325,7 +325,7 @@ public class MetaTraceApp extends Application {
         riskFilter.getSelectionModel().selectFirst();
         riskFilter.setPrefWidth(104);
         formatFilter = new ComboBox<>();
-        formatFilter.getItems().addAll("全部格式", "DOCX", "XLSX", "PPTX", "PDF", "JPEG");
+        formatFilter.getItems().addAll("全部格式", "DOCX", "XLSX", "PPTX", "PDF", "JPEG", "PNG");
         statusFilter = new ComboBox<>();
         statusFilter.getItems().addAll("全部状态", "待检测", "已检测", "未命中", "已清理", "部分清理", "已跳过", "失败");
         for (ComboBox<String> field : List.of(riskFilter, formatFilter, statusFilter)) {
@@ -433,7 +433,7 @@ public class MetaTraceApp extends Application {
             svg("M0 4 A4 4 0 1 1 8 4 A4 4 0 1 1 0 4", "#3858ce"),
             lbl("原文件与元数据原值仅保留在本机 · 平台仅接收脱敏聚合统计", "muted"),
             spacer(),
-            lbl(osName + " · " + jpegMode + " · DOCX / XLSX / PPTX / PDF / JPEG", "muted")
+            lbl(osName + " · " + jpegMode + " · DOCX / XLSX / PPTX / PDF / JPEG / PNG", "muted")
         );
         footer.getStyleClass().add("footer");
         return footer;
@@ -652,10 +652,12 @@ public class MetaTraceApp extends Application {
 
             HBox bannerRow = hbox(10, new VBox(4, sumTxt, outTxt), spacer());
             if (item.clean.outputPath() != null) {
+                Button certBtn = btn("导出合规凭证", "button", () -> exportLocalCertificate(item));
+                certBtn.getStyleClass().add("btn-sm");
                 Button revealBtn = btn(LocalStore.isWindows() ? "在资源管理器中显示" : "在访达中显示", "button",
                     () -> LocalStore.revealInFileManager(item.clean.outputPath()));
                 revealBtn.getStyleClass().add("btn-sm");
-                bannerRow.getChildren().add(revealBtn);
+                bannerRow.getChildren().addAll(certBtn, revealBtn);
             }
             bannerRow.getStyleClass().add(kept == 0 ? "banner-ok" : "banner-warn");
             centerPane.getChildren().add(bannerRow);
@@ -950,9 +952,9 @@ public class MetaTraceApp extends Application {
         FileChooser fc = new FileChooser();
         fc.setTitle("选择要检测的文件");
         fc.getExtensionFilters().add(new FileChooser.ExtensionFilter(
-            "支持的文档与图片 (DOCX, XLSX, PPTX, PDF, JPG)",
-            "*.docx", "*.xlsx", "*.pptx", "*.pdf", "*.jpg", "*.jpeg",
-            "*.DOCX", "*.XLSX", "*.PPTX", "*.PDF", "*.JPG", "*.JPEG"
+            "支持的文档与图片 (DOCX, XLSX, PPTX, PDF, JPG, PNG)",
+            "*.docx", "*.xlsx", "*.pptx", "*.pdf", "*.jpg", "*.jpeg", "*.png",
+            "*.DOCX", "*.XLSX", "*.PPTX", "*.PDF", "*.JPG", "*.JPEG", "*.PNG"
         ));
         List<File> files = fc.showOpenMultipleDialog(stage);
         if (files != null && !files.isEmpty()) {
@@ -1738,6 +1740,76 @@ public class MetaTraceApp extends Application {
         applyTheme(s);
         dlg.setScene(s);
         dlg.showAndWait();
+    }
+
+    private void exportLocalCertificate(QueueItem item) {
+        if (item == null || item.clean == null || item.clean.outputPath() == null) return;
+        try {
+            CleanResult cr = item.clean;
+            Path outCopy = cr.outputPath();
+            String copyName = outCopy.getFileName().toString();
+            int dot = copyName.lastIndexOf('.');
+            String certName = (dot > 0 ? copyName.substring(0, dot) : copyName) + "_合规凭证.html";
+            Path certPath = outCopy.getParent().resolve(certName);
+
+            String nowStr = java.time.ZonedDateTime.now(java.time.ZoneId.of("Asia/Shanghai"))
+                .format(java.time.format.DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm:ss"));
+            StringBuilder rows = new StringBuilder();
+            for (DiffEntry d : cr.diffs()) {
+                String beforeTxt = showPlaintext ? d.beforeRaw() : d.beforeMasked();
+                String afterTxt = "CLEANED".equals(d.state()) ? "—" : (showPlaintext ? d.afterRaw() : d.afterMasked());
+                String stTxt = "CLEANED".equals(d.state()) ? "已清除" : "RESIDUAL".equals(d.state()) ? "残留" : "保留";
+                String badgeCls = "CLEANED".equals(d.state()) ? "ok" : "RESIDUAL".equals(d.state()) ? "err" : "warn";
+                rows.append("<tr><td><strong>").append(escHtml(d.fieldLabel())).append("</strong><div class='sub'>")
+                    .append(escHtml(String.join(", ", d.locations()))).append("</div></td><td>")
+                    .append(escHtml(riskZh(d.riskLevel()))).append("</td><td>")
+                    .append(escHtml(beforeTxt)).append("</td><td>")
+                    .append(escHtml(afterTxt)).append("</td><td><span class='badge ").append(badgeCls).append("'>")
+                    .append(stTxt).append("</span></td></tr>");
+            }
+            String html = """
+                <!doctype html><html lang="zh-CN"><head><meta charset="utf-8"><title>MetaTrace 元数据清理合规凭证</title>
+                <style>body{font-family:-apple-system,BlinkMacSystemFont,"PingFang SC","Microsoft YaHei UI",sans-serif;background:#f4f6fa;color:#101114;margin:0;padding:28px}
+                .sheet{max-width:860px;margin:0 auto;background:#fff;border:1px solid #dfe2ea;border-radius:14px;padding:30px 34px;box-shadow:0 8px 24px rgba(15,23,42,.06)}
+                h1{margin:0;font-size:22px}.lead{color:#626675;font-size:13px;margin:6px 0 20px}.grid{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin-bottom:20px}
+                .kv{background:#f8f9fc;border:1px solid #dfe2ea;border-radius:10px;padding:11px 14px;font-size:12.5px}.kv span{display:block;color:#626675;margin-bottom:4px}
+                .mono{font-family:ui-monospace,SFMono-Regular,Menlo,monospace;word-break:break-all;font-size:11.5px}
+                table{width:100%;border-collapse:collapse;font-size:13px;margin-top:10px}th{background:#f4f6fa;color:#626675;text-align:left;padding:10px;border-bottom:1.5px solid #cdd3e0}
+                td{padding:10px;border-bottom:1px solid #dfe2ea;vertical-align:top}.sub{font-size:11px;color:#626675;margin-top:2px}
+                .badge{display:inline-block;padding:2px 9px;border-radius:99px;font-size:12px;font-weight:600}.ok{background:#e1f7f0;color:#087860}.warn{background:#fff2dc;color:#914e03}.err{background:#ffebef;color:#b02b4b}
+                .foot{margin-top:20px;font-size:12px;color:#626675;border-top:1px solid #dfe2ea;padding-top:12px;display:flex;justify-content:space-between}
+                @media print{body{background:#fff;padding:0}.sheet{border:0;box-shadow:none}}</style></head><body><div class="sheet">
+                <h1>净迹 MetaTrace · 元数据清理合规凭证</h1>
+                <p class="lead">本凭证完全在本机生成，未上传任何原文件、文件名或元数据原值（支持浏览器打印/另存为 PDF）。</p>
+                <div class="grid">
+                  <div class="kv"><span>原文件</span><strong>%s (%s)</strong></div>
+                  <div class="kv"><span>清理副本</span><strong>%s</strong></div>
+                  <div class="kv"><span>原件 SHA-256</span><strong class="mono">%s</strong></div>
+                  <div class="kv"><span>副本 SHA-256</span><strong class="mono">%s</strong></div>
+                  <div class="kv"><span>生效规则 / 生成时间</span><strong>规则 v%d · %s (北京时间)</strong></div>
+                  <div class="kv"><span>复检结论</span><strong>%s（清除 %d 项，保留 %d 项，展示模式：%s）</strong></div>
+                </div>
+                <table><thead><tr><th>元数据字段 / 位置</th><th>风险等级</th><th>清除前</th><th>清除后</th><th>复检状态</th></tr></thead><tbody>%s</tbody></table>
+                <div class="foot"><span>净迹 MetaTrace Desktop Client v1.0</span><span>原件保持只读未被修改</span></div></div></body></html>
+                """.formatted(
+                escHtml(item.name), escHtml(item.format), escHtml(copyName),
+                escHtml(cr.beforeScan().sha256()), escHtml(cr.afterScan().sha256()),
+                cr.beforeScan().ruleVersionNumber(), escHtml(nowStr),
+                "CLEANED".equals(cr.cleanOutcome()) ? "彻底清理无残留" : "部分清理",
+                cr.cleanedCount(), cr.keptCount(), showPlaintext ? "本机明文" : "脱敏遮罩",
+                rows.toString()
+            );
+            Files.writeString(certPath, html, java.nio.charset.StandardCharsets.UTF_8);
+            LocalStore.revealInFileManager(certPath);
+            dialog("合规凭证已导出", "已在本机生成可打印合规凭证：\n" + certPath, false);
+        } catch (Exception ex) {
+            dialog("导出失败", Objects.toString(ex.getMessage(), "无法写入凭证文件"), false);
+        }
+    }
+
+    private static String escHtml(String s) {
+        if (s == null) return "";
+        return s.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;").replace("\"", "&quot;");
     }
 
     private void openWebPortal() {

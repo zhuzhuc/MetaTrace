@@ -135,16 +135,16 @@ public class DataInitializer implements CommandLineRunner {
         v1.setPublishedAt(Instant.now().minus(7, ChronoUnit.DAYS));
 
         Object[][] items = {
-            {"gps", "GPS 坐标", "JPEG", "HIGH", true, true, 1},
+            {"gps", "GPS 坐标", "JPEG,PNG", "HIGH", true, true, 1},
             {"machine_name", "计算机名", "DOCX,XLSX,PPTX", "HIGH", true, true, 2},
-            {"author", "作者", "DOCX,XLSX,PPTX,PDF,JPEG", "MEDIUM", true, true, 3},
+            {"author", "作者", "DOCX,XLSX,PPTX,PDF,JPEG,PNG", "MEDIUM", true, true, 3},
             {"last_modified_by", "最后修改者", "DOCX,XLSX,PPTX", "MEDIUM", true, true, 4},
             {"company", "所属公司", "DOCX,XLSX,PPTX", "MEDIUM", true, true, 5},
-            {"device_model", "设备型号", "JPEG", "MEDIUM", true, true, 6},
-            {"camera_make", "相机厂商", "JPEG", "LOW", true, true, 7},
-            {"capture_time", "拍摄时间", "JPEG", "LOW", true, true, 8},
-            {"software", "生成软件", "PDF,DOCX,XLSX,PPTX", "LOW", true, false, 9},
-            {"created_time", "创建时间", "DOCX,XLSX,PPTX,PDF", "LOW", true, false, 10}
+            {"device_model", "设备型号", "JPEG,PNG", "MEDIUM", true, true, 6},
+            {"camera_make", "相机厂商", "JPEG,PNG", "LOW", true, true, 7},
+            {"capture_time", "拍摄时间", "JPEG,PNG", "LOW", true, true, 8},
+            {"software", "生成软件", "PDF,DOCX,XLSX,PPTX,PNG", "LOW", true, false, 9},
+            {"created_time", "创建时间", "DOCX,XLSX,PPTX,PDF,PNG", "LOW", true, false, 10}
         };
 
         for (Object[] row : items) {

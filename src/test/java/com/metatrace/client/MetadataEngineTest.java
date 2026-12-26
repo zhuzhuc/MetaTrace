@@ -376,4 +376,61 @@ class MetadataEngineTest {
         assertEquals(pdfBefore.sha256(), MetadataEngine.sha256(bigPdf));
         assertTrue(Files.size(pdfClean.outputPath()) >= 25L * 1024 * 1024);
     }
+
+    private void writePngChunk(ByteArrayOutputStream out, String type, byte[] data) throws Exception {
+        byte[] tb = type.getBytes(StandardCharsets.US_ASCII);
+        out.write(ByteBuffer.allocate(4).putInt(data.length).array());
+        out.write(tb);
+        out.write(data);
+        var crc = new java.util.zip.CRC32();
+        crc.update(tb);
+        crc.update(data);
+        out.write(ByteBuffer.allocate(4).putInt((int) crc.getValue()).array());
+    }
+
+    @Test
+    void f06_pngMetadataScanCleanAndLosslessPixelVerify() throws Exception {
+        ByteArrayOutputStream png = new ByteArrayOutputStream();
+        png.write(new byte[]{(byte) 0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A});
+        // Minimal 1x1 RGB IHDR
+        ByteBuffer ihdr = ByteBuffer.allocate(13);
+        ihdr.putInt(1).putInt(1).put((byte) 8).put((byte) 2).put((byte) 0).put((byte) 0).put((byte) 0);
+        writePngChunk(png, "IHDR", ihdr.array());
+        // tEXt Author & Software
+        writePngChunk(png, "tEXt", "Author\0测试设计师".getBytes(StandardCharsets.ISO_8859_1));
+        writePngChunk(png, "iTXt", "Author\0\0\0\0\0张设计师".getBytes(StandardCharsets.UTF_8));
+        writePngChunk(png, "tEXt", "Software\0Figma Desktop".getBytes(StandardCharsets.ISO_8859_1));
+        // tIME chunk (2026-12-26 10:30:00)
+        writePngChunk(png, "tIME", new byte[]{(byte) 0x07, (byte) 0xEA, 12, 26, 10, 30, 0});
+        // Valid compressed IDAT for 1x1 pixel
+        var def = new java.util.zip.Deflater();
+        byte[] rawPixel = new byte[]{0, (byte) 0x1B, (byte) 0x53, (byte) 0xEB};
+        def.setInput(rawPixel);
+        def.finish();
+        byte[] idat = new byte[64];
+        int idatLen = def.deflate(idat);
+        writePngChunk(png, "IDAT", java.util.Arrays.copyOf(idat, idatLen));
+        writePngChunk(png, "IEND", new byte[0]);
+
+        Path src = dir.resolve("设计稿_01.png");
+        Files.write(src, png.toByteArray());
+
+        RuleSet rules = RuleSet.builtInDefault();
+        ScanResult before = MetadataEngine.scan(src, rules);
+        assertEquals("PNG", before.fileFormat());
+        assertEquals("MEDIUM", before.highestRisk());
+        assertTrue(before.entries().stream().anyMatch(e -> e.fieldKey().equals("author")));
+        assertTrue(before.entries().stream().anyMatch(e -> e.fieldKey().equals("software")));
+        assertTrue(before.entries().stream().anyMatch(e -> e.fieldKey().equals("created_time")));
+
+        // Clean author & created_time, intentionally keep software
+        CleanResult res = MetadataEngine.clean(before, Set.of("author", "created_time"), null, rules);
+        assertEquals("PARTIAL", res.cleanOutcome());
+        assertEquals(2, res.cleanedCount());
+        assertEquals(1, res.keptCount());
+        assertEquals("设计稿_01_clean.png", res.outputPath().getFileName().toString());
+        assertEquals(before.sha256(), MetadataEngine.sha256(src));
+        assertTrue(res.afterScan().entries().stream().noneMatch(e -> e.fieldKey().equals("author")));
+        assertTrue(res.afterScan().entries().stream().anyMatch(e -> e.fieldKey().equals("software") && e.rawValue().equals("Figma Desktop")));
+    }
 }

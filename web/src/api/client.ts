@@ -1,5 +1,6 @@
 import type {
   AuditEvent,
+  AuditOverview,
   AuthTokenResponse,
   CredentialResult,
   PageResponse,
@@ -7,6 +8,7 @@ import type {
   RuleDraft,
   RuleFieldItem,
   RuleVersion,
+  SessionItem,
   StatsResponse,
   TaskDetail,
   TaskListItem,
@@ -222,6 +224,10 @@ export const api = {
     }
   },
 
+  mySessions: () => request<SessionItem[]>('/auth/sessions'),
+  revokeSession: (id: string) => request<{ message: string }>(`/auth/sessions/${encodeURIComponent(id)}`, { method: 'DELETE' }),
+  revokeOtherSessions: () => request<{ revokedCount: number; message: string }>('/auth/sessions/others', { method: 'DELETE' }),
+
   // Stats & Tasks
   stats: (range: TimeFilter) => request<StatsResponse>('/stats', { params: { ...range } }),
 
@@ -307,6 +313,7 @@ export const api = {
   roles: () => request<RoleItem[]>('/roles'),
 
   // Audit
+  auditOverview: () => request<AuditOverview>('/audit/overview'),
   auditEvents: (params: AuditFilters & { taskId?: number; page?: number; size?: number }) =>
     request<PageResponse<AuditEvent>>('/audit/events', { params: { ...params } }),
 

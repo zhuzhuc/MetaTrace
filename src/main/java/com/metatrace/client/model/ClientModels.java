@@ -91,16 +91,16 @@ public final class ClientModels {
     ) {
         public static RuleSet builtInDefault() {
             return new RuleSet(1, "local-builtin", "本机内置默认清理规则", List.of(
-                new RuleField("gps", "GPS 坐标", "JPEG", "HIGH", true, true, 1),
+                new RuleField("gps", "GPS 坐标", "JPEG,PNG", "HIGH", true, true, 1),
                 new RuleField("machine_name", "计算机名", "DOCX,XLSX,PPTX", "HIGH", true, true, 2),
-                new RuleField("author", "作者", "DOCX,XLSX,PPTX,PDF,JPEG", "MEDIUM", true, true, 3),
+                new RuleField("author", "作者", "DOCX,XLSX,PPTX,PDF,JPEG,PNG", "MEDIUM", true, true, 3),
                 new RuleField("last_modified_by", "最后修改者", "DOCX,XLSX,PPTX", "MEDIUM", true, true, 4),
                 new RuleField("company", "所属公司", "DOCX,XLSX,PPTX", "MEDIUM", true, true, 5),
-                new RuleField("device_model", "设备型号", "JPEG", "MEDIUM", true, true, 6),
-                new RuleField("camera_make", "相机厂商", "JPEG", "LOW", true, true, 7),
-                new RuleField("capture_time", "拍摄时间", "JPEG", "LOW", true, true, 8),
-                new RuleField("software", "生成软件", "PDF,DOCX,XLSX,PPTX", "LOW", true, false, 9),
-                new RuleField("created_time", "创建时间", "DOCX,XLSX,PPTX,PDF", "LOW", true, false, 10)
+                new RuleField("device_model", "设备型号", "JPEG,PNG", "MEDIUM", true, true, 6),
+                new RuleField("camera_make", "相机厂商", "JPEG,PNG", "LOW", true, true, 7),
+                new RuleField("capture_time", "拍摄时间", "JPEG,PNG", "LOW", true, true, 8),
+                new RuleField("software", "生成软件", "PDF,DOCX,XLSX,PPTX,PNG", "LOW", true, false, 9),
+                new RuleField("created_time", "创建时间", "DOCX,XLSX,PPTX,PDF,PNG", "LOW", true, false, 10)
             ));
         }
 

@@ -52,4 +52,15 @@ public final class AuthDtos {
         long expiresInSeconds,
         UserProfileDto user
     ) {}
+
+    public record SessionItemDto(
+        String id,
+        String clientType,
+        String ipAddress,
+        String userAgent,
+        Instant createdAt,
+        Instant lastActiveAt,
+        Instant expiresAt,
+        boolean current
+    ) {}
 }

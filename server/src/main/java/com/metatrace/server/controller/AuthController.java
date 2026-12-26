@@ -114,6 +114,27 @@ public class AuthController {
         return Map.of("message", "已安全退出登录");
     }
 
+    @GetMapping("/auth/sessions")
+    public java.util.List<SessionItemDto> mySessions() {
+        return authService.listMySessions(guard.current());
+    }
+
+    @DeleteMapping("/auth/sessions/others")
+    public Map<String, Object> revokeOtherSessions() {
+        int count = authService.revokeOtherSessions(guard.current());
+        return Map.of("revokedCount", count, "message", count > 0 ? "已下线其他 " + count + " 个终端会话" : "当前无其他在线设备");
+    }
+
+    @DeleteMapping("/auth/sessions/{id}")
+    public Map<String, Object> revokeSession(@PathVariable String id, HttpServletResponse httpRes) {
+        AuthPrincipal principal = guard.current();
+        authService.revokeMySession(principal, id);
+        if (principal.sessionId().equals(id)) {
+            clearRefreshCookie(httpRes);
+        }
+        return Map.of("message", "已下线该会话");
+    }
+
     private void setRefreshCookie(HttpServletResponse res, String token, Duration maxAge) {
         ResponseCookie cookie = ResponseCookie.from(REFRESH_COOKIE, token)
             .httpOnly(true)

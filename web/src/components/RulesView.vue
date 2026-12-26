@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed, onMounted, ref } from 'vue'
-import { Check, RotateCcw, History, ShieldCheck, AlertCircle, X, RefreshCw } from 'lucide-vue-next'
+import { Check, RotateCcw, History, ShieldCheck, AlertCircle, X, RefreshCw, Sparkles } from 'lucide-vue-next'
 import { api, ApiError } from '../api/client'
 import type { RuleFieldItem, RuleVersion, UserProfile } from '../types'
 import { formatTime, riskClass, riskLabel } from '../utils/format'
@@ -102,6 +102,52 @@ function resetDraft() {
   if (activeVersion.value) draftItems.value = clone(activeVersion.value.items)
 }
 
+type PresetId = 'STRICT' | 'STANDARD' | 'PHOTO' | 'LIGHT'
+const PNG_CAPABLE = new Set(['gps', 'author', 'device_model', 'camera_make', 'capture_time', 'software', 'created_time'])
+
+function ensurePngFormat(item: RuleFieldItem) {
+  if (!PNG_CAPABLE.has(item.fieldKey)) return
+  const list = item.formats.split(',').map(s => s.trim()).filter(Boolean)
+  if (!list.includes('PNG')) item.formats = [...list, 'PNG'].join(',')
+}
+
+function applyPreset(id: PresetId) {
+  if (!canPublish.value || !viewingVersion.value?.active) return
+  const labels: Record<PresetId, string> = {
+    STRICT: '严格涉密外发',
+    STANDARD: '标准办公均衡',
+    PHOTO: '图片隐私专项',
+    LIGHT: '轻度协作保留',
+  }
+  for (const item of draftItems.value) {
+    ensurePngFormat(item)
+    if (id === 'STRICT') {
+      item.enabled = true
+      item.defaultClean = true
+      if (['gps', 'machine_name', 'author', 'last_modified_by', 'company'].includes(item.fieldKey)) item.riskLevel = 'HIGH'
+      else item.riskLevel = 'MEDIUM'
+    } else if (id === 'STANDARD') {
+      item.enabled = true
+      if (['gps', 'machine_name'].includes(item.fieldKey)) { item.riskLevel = 'HIGH'; item.defaultClean = true }
+      else if (['author', 'last_modified_by', 'company', 'device_model'].includes(item.fieldKey)) { item.riskLevel = 'MEDIUM'; item.defaultClean = true }
+      else if (['camera_make', 'capture_time'].includes(item.fieldKey)) { item.riskLevel = 'LOW'; item.defaultClean = true }
+      else { item.riskLevel = 'LOW'; item.defaultClean = false }
+    } else if (id === 'PHOTO') {
+      const photoKey = ['gps', 'device_model', 'camera_make', 'capture_time', 'author'].includes(item.fieldKey)
+      item.enabled = photoKey
+      item.defaultClean = photoKey
+      if (item.fieldKey === 'gps' || item.fieldKey === 'device_model') item.riskLevel = 'HIGH'
+      else if (photoKey) item.riskLevel = 'MEDIUM'
+    } else if (id === 'LIGHT') {
+      item.enabled = true
+      const highOnly = ['gps', 'machine_name'].includes(item.fieldKey)
+      item.defaultClean = highOnly
+      item.riskLevel = highOnly ? 'HIGH' : (['author', 'company', 'device_model'].includes(item.fieldKey) ? 'MEDIUM' : 'LOW')
+    }
+  }
+  emit('toast', `已将「${labels[id]}」策略模板加载至草稿（含 PNG 支持），确认差异后可点击发布。`, true)
+}
+
 async function confirmPublish() {
   if (!activeVersion.value || !publishReason.value.trim()) return
   publishing.value = true
@@ -182,6 +228,16 @@ onMounted(load)
         <div v-if="viewingVersion" style="padding: 12px 20px; border-bottom: 1px solid var(--line); font-size: 12.5px; color: var(--text-soft); background: var(--subtle);">
           发布说明：{{ viewingVersion.publishReason }}
           <span v-if="viewingVersion.sourceVersionNumber" class="pill pill-amber" style="margin-left: 8px;">回滚自 v{{ viewingVersion.sourceVersionNumber }}</span>
+        </div>
+
+        <div v-if="canPublish && viewingVersion?.active" class="preset-bar">
+          <span class="preset-label"><Sparkles /> 合规预设模板</span>
+          <div class="preset-btns">
+            <button type="button" class="btn btn-sm" @click="applyPreset('STRICT')">严格涉密外发</button>
+            <button type="button" class="btn btn-sm" @click="applyPreset('STANDARD')">标准办公均衡</button>
+            <button type="button" class="btn btn-sm" @click="applyPreset('PHOTO')">图片隐私专项</button>
+            <button type="button" class="btn btn-sm" @click="applyPreset('LIGHT')">轻度协作保留</button>
+          </div>
         </div>
 
         <div v-if="viewingVersion && activeVersion && !viewingVersion.active" class="version-compare">
@@ -410,5 +466,29 @@ onMounted(load)
   border-color: var(--accent);
   background: var(--blue-bg);
   box-shadow: 0 4px 12px color-mix(in srgb, var(--accent) 12%, transparent);
+}
+.preset-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+  padding: 11px 18px;
+  border-bottom: 1px solid var(--line);
+  background: color-mix(in srgb, var(--blue-bg) 34%, var(--panel));
+}
+.preset-label {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 12.5px;
+  font-weight: 620;
+  color: var(--accent);
+}
+.preset-btns {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  flex-wrap: wrap;
 }
 </style>

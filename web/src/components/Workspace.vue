@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import {ref,computed,shallowRef,onUnmounted} from 'vue'
-import {FolderOpen,LoaderCircle,ShieldCheck,FileSearch,Files,ArrowRight,Download,FileText,LockKeyhole,X,Eye,EyeOff,Check} from 'lucide-vue-next'
+import {FolderOpen,LoaderCircle,ShieldCheck,FileSearch,Files,ArrowRight,Download,FileText,LockKeyhole,X,Eye,EyeOff,Check,FileCheck2} from 'lucide-vue-next'
 import { vGlide } from '../utils/glide'
 import {inspectFile,chunkOptions,maxBytes} from '../local'
 import {api,ApiError} from '../api/client'
@@ -13,12 +13,12 @@ const emit=defineEmits<{
   (e:'toast',msg:string,ok?:boolean):void
 }>()
 
-const picker=ref<HTMLInputElement>(),file=shallowRef<File>(),drag=ref(false)
+const picker=ref<HTMLInputElement>(),file=shallowRef<File>(),cleanedBlob=shallowRef<Blob>(),drag=ref(false)
 const busy=ref(''),error=ref(''),url=ref(''),plain=ref(false)
 const fields=ref<RuleFieldItem[]>([]),chosen=ref<string[]>([]),version=ref(0)
 const before=ref<Record<string,string>>({}),after=ref<Record<string,string>>({})
 const syncing=ref(false),syncError=ref(''),syncedTask=ref<{id:number;displayId:string}|null>(null)
-const elapsedMs=ref<number|null>(null)
+const elapsedMs=ref<number|null>(null),exportingCert=ref(false)
 let pendingPayload:Parameters<typeof api.submitTask>[0]|null=null
 const format=computed(()=>file.value?.name.split('.').pop()?.toUpperCase().replace(/^JPG$/,'JPEG')||'')
 const outputName=computed(()=>file.value?.name.replace(/(\.[^.]+)$/,'_clean$1'))
@@ -38,6 +38,7 @@ const formatMeta=[
   {ext:'PPTX',color:'#c25420'},
   {ext:'PDF',color:'#b02b4b'},
   {ext:'JPEG',color:'#6941b4'},
+  {ext:'PNG',color:'#0284c7'},
 ]
 const chunkMiB=ref(4), percent=ref(0)
 let reading:AbortController|undefined
@@ -63,7 +64,7 @@ function read(f:Blob,remove:string[]=[]){
 let alive=true
 function clear(){
   if(url.value) URL.revokeObjectURL(url.value)
-  url.value='';error.value='';file.value=undefined;plain.value=false;fields.value=[];chosen.value=[];before.value={};after.value={}
+  url.value='';error.value='';file.value=undefined;cleanedBlob.value=undefined;plain.value=false;fields.value=[];chosen.value=[];before.value={};after.value={}
   syncing.value=false;syncError.value='';syncedTask.value=null;pendingPayload=null;elapsedMs.value=null
 }
 onUnmounted(()=>{alive=false;reading?.abort();clear()})
@@ -92,10 +93,10 @@ async function load(files:FileList|null){
   if(!files?.length||busy.value)return
   const f=files[0],count=files.length
   if(picker.value)picker.value.value=''
-  if(count!==1||!/^.+\.(docx|xlsx|pptx|jpe?g|pdf)$/i.test(f.name)||f.size>maxBytes){
+  if(count!==1||!/^.+\.(docx|xlsx|pptx|jpe?g|pdf|png)$/i.test(f.name)||f.size>maxBytes){
     if(count!==1)error.value='浏览器一次仅处理一个文件，批量清理请使用桌面端。'
     else if(f.size>maxBytes)error.value='文件超过 100 MiB，请缩小文件后再试。'
-    else error.value='不支持此文件类型。请选择 DOCX、XLSX、PPTX、PDF 或 JPEG。'
+    else error.value='不支持此文件类型。请选择 DOCX、XLSX、PPTX、PDF、JPEG 或 PNG。'
     return
   }
   clear()
@@ -113,7 +114,13 @@ async function load(files:FileList|null){
     elapsedMs.value=Math.max(1,Math.round(performance.now()-t0))
     version.value=rules.versionNumber
     before.value=result.values
-    fields.value=rules.items.filter(r=>r.enabled&&r.formats.split(',').includes(format.value)&&result.values[r.fieldKey])
+    const ruleHasPng=rules.items.some(r=>r.formats.split(',').includes('PNG'))
+    fields.value=rules.items.filter(r=>{
+      if(!r.enabled || !result.values[r.fieldKey])return false
+      const fmts=r.formats.split(',')
+      if(fmts.includes(format.value))return true
+      return format.value==='PNG' && !ruleHasPng && (fmts.includes('JPEG') || fmts.includes('PDF'))
+    })
     chosen.value=fields.value.filter(r=>r.defaultClean).map(r=>r.fieldKey)
   }catch(e){
     clear()
@@ -138,6 +145,7 @@ async function clean(){
       if(chosen.value.includes(key)?result.values[key]!==undefined:result.values[key]!==val)throw Error()
     }
     after.value=result.values
+    cleanedBlob.value=copy
     url.value=URL.createObjectURL(copy)
     elapsedMs.value=Math.max(1,Math.round(performance.now()-t0))
     const remainingFields=fields.value.filter(f=>result.values[f.fieldKey]!==undefined)
@@ -175,11 +183,41 @@ async function clean(){
   finally{reading=undefined;busy.value=''}
 }
 function display(v:string){return plain.value?v:'••••••'}
+function escHtml(s:string){return s.replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;')}
+async function sha256Hex(blob:Blob){
+  if(typeof crypto==='undefined'||!crypto.subtle)return '当前浏览器环境不支持 SubtleCrypto'
+  const buf=await blob.arrayBuffer()
+  const digest=await crypto.subtle.digest('SHA-256',buf)
+  return Array.from(new Uint8Array(digest),b=>b.toString(16).padStart(2,'0')).join('')
+}
+async function exportCertificate(){
+  if(!file.value||!cleanedBlob.value||exportingCert.value)return
+  exportingCert.value=true
+  try{
+    const [origHash,copyHash]=await Promise.all([sha256Hex(file.value),sha256Hex(cleanedBlob.value)])
+    const now=new Intl.DateTimeFormat('zh-CN',{timeZone:'Asia/Shanghai',year:'numeric',month:'2-digit',day:'2-digit',hour:'2-digit',minute:'2-digit',second:'2-digit',hour12:false}).format(new Date())
+    const rows=fields.value.map(r=>{
+      const cleaned=!after.value[r.fieldKey]
+      return `<tr><td><strong>${escHtml(r.fieldLabel)}</strong> <span class="mono">(${escHtml(r.fieldKey)})</span></td><td>${escHtml(riskLabel(r.riskLevel))}</td><td>${escHtml(display(before.value[r.fieldKey]))}</td><td>${cleaned?'—':escHtml(display(after.value[r.fieldKey]))}</td><td><span class="badge ${cleaned?'ok':'warn'}">${cleaned?'✓ 已清除':'保留'}</span></td></tr>`
+    }).join('')
+    const html=`<!doctype html><html lang="zh-CN"><head><meta charset="utf-8"><title>MetaTrace 元数据清理合规凭证</title><style>body{font-family:-apple-system,BlinkMacSystemFont,"PingFang SC","Microsoft YaHei UI",sans-serif;background:#f4f6fa;color:#101114;margin:0;padding:28px}.sheet{max-width:860px;margin:0 auto;background:#fff;border:1px solid #dfe2ea;border-radius:14px;padding:30px 34px;box-shadow:0 8px 24px rgba(15,23,42,.06)}h1{margin:0;font-size:22px}.lead{color:#626675;font-size:13px;margin:6px 0 20px}.grid{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin-bottom:20px}.kv{background:#f8f9fc;border:1px solid #dfe2ea;border-radius:10px;padding:11px 14px;font-size:12.5px}.kv span{display:block;color:#626675;margin-bottom:4px}.mono{font-family:ui-monospace,SFMono-Regular,Menlo,monospace;word-break:break-all;font-size:11.5px}table{width:100%;border-collapse:collapse;font-size:13px;margin-top:10px}th{background:#f4f6fa;color:#626675;text-align:left;padding:10px;border-bottom:1.5px solid #cdd3e0}td{padding:10px;border-bottom:1px solid #dfe2ea}.badge{display:inline-block;padding:2px 9px;border-radius:99px;font-size:12px;font-weight:600}.ok{background:#e1f7f0;color:#087860}.warn{background:#fff2dc;color:#914e03}.foot{margin-top:20px;font-size:12px;color:#626675;border-top:1px solid #dfe2ea;padding-top:12px;display:flex;justify-content:space-between}@media print{body{background:#fff;padding:0}.sheet{border:0;box-shadow:none}}</style></head><body><div class="sheet"><h1>净迹 MetaTrace · 元数据清理合规凭证</h1><p class="lead">本凭证完全在浏览器本机生成，未上传任何原文件、文件名或元数据原值（支持打印或另存为 PDF）。</p><div class="grid"><div class="kv"><span>原文件</span><strong>${escHtml(file.value.name)} (${format.value} · ${formatFileSize(file.value.size)})</strong></div><div class="kv"><span>清理副本</span><strong>${escHtml(outputName.value||'')} (${formatFileSize(cleanedBlob.value.size)})</strong></div><div class="kv"><span>原件 SHA-256</span><strong class="mono">${escHtml(origHash)}</strong></div><div class="kv"><span>副本 SHA-256</span><strong class="mono">${escHtml(copyHash)}</strong></div><div class="kv"><span>生效规则 / 任务编号</span><strong>规则 v${version.value}${syncedTask.value?' · '+escHtml(syncedTask.value.displayId):''}</strong></div><div class="kv"><span>复检结论 / 生成时间</span><strong>已清除 ${chosen.value.length} 项，保留 ${fields.value.length-chosen.value.length} 项 · ${escHtml(now)}</strong></div></div><table><thead><tr><th>元数据字段</th><th>风险等级</th><th>清除前（${plain.value?'本机明文':'脱敏遮罩'}）</th><th>清除后</th><th>复检状态</th></tr></thead><tbody>${rows}</tbody></table><div class="foot"><span>净迹 MetaTrace Web 工作台</span><span>原件保持只读未被修改</span></div></div></body></html>`
+    const certBlob=new Blob([html],{type:'text/html;charset=utf-8'})
+    const certUrl=URL.createObjectURL(certBlob)
+    const a=document.createElement('a')
+    a.href=certUrl
+    a.download=file.value.name.replace(/(\.[^.]+)$/,'_合规凭证.html')
+    document.body.appendChild(a)
+    a.click()
+    a.remove()
+    setTimeout(()=>URL.revokeObjectURL(certUrl),15000)
+    emit('toast','已在本机生成可打印《元数据清理合规凭证》HTML',true)
+  }finally{exportingCert.value=false}
+}
 </script>
 
 <template>
 <div class="studio">
-  <input hidden ref="picker" type="file" accept=".docx,.xlsx,.pptx,.pdf,.jpeg,.jpg" @change="load(($event.target as HTMLInputElement).files)">
+  <input hidden ref="picker" type="file" accept=".docx,.xlsx,.pptx,.pdf,.jpeg,.jpg,.png" @change="load(($event.target as HTMLInputElement).files)">
   <div class="page-head">
     <div><h1>文件工作台</h1><p class="page-sub">检查并清理文件中隐藏的作者、设备和位置信息</p></div>
     <span class="pill pill-green"><LockKeyhole/>仅在浏览器本地处理</span>
@@ -261,6 +299,7 @@ function display(v:string){return plain.value?v:'••••••'}
           <span v-else-if="syncError" class="pill pill-red" :title="syncError">记录同步失败</span>
         </div>
         <div class="action-buttons">
+          <button type="button" class="btn" :disabled="exportingCert" @click="exportCertificate"><FileCheck2/>{{exportingCert?'生成凭证中…':'导出合规凭证'}}</button>
           <button v-if="syncedTask" type="button" class="btn" @click="emit('open-task', syncedTask.id)">查看清理记录</button>
           <button v-else-if="syncError" type="button" class="btn" :disabled="syncing" @click="retryReport">重试同步</button>
           <a class="btn btn-primary" :href="url" :download="outputName"><Download/>下载副本</a>
@@ -272,7 +311,7 @@ function display(v:string){return plain.value?v:'••••••'}
   </div>
   <footer>
     <div class="trust-card"><span class="trust-icon tone-green"><ShieldCheck/></span><strong>原件不上传</strong><span>原件仅在浏览器本地处理，复检通过后仅上报脱敏计数摘要至清理记录，离开工作台后清空本次文件信息。</span></div>
-    <div class="trust-card"><span class="trust-icon tone-blue"><FileSearch/></span><strong>检测范围</strong><span>Office 文档属性、PDF Info 与未压缩的文档级 XMP、JPEG EXIF。</span></div>
+    <div class="trust-card"><span class="trust-icon tone-blue"><FileSearch/></span><strong>检测范围</strong><span>Office 文档属性、PDF Info 与未压缩文档级 XMP、JPEG EXIF 及 PNG tEXt/iTXt/eXIf/tIME。</span></div>
     <div class="trust-card"><span class="trust-icon tone-purple"><Files/></span><strong>另存为副本</strong><span>复检通过后可下载 _clean 副本。正文、批注和附件请另行核对。</span></div>
   </footer>
 </div>

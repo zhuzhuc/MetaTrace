@@ -7,6 +7,7 @@ import com.metatrace.server.entity.*;
 import com.metatrace.server.repository.AuditEventRepository;
 import com.metatrace.server.repository.RuleVersionRepository;
 import com.metatrace.server.repository.TaskRecordRepository;
+import com.metatrace.server.repository.UserRepository;
 import com.metatrace.server.security.AuthPrincipal;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
@@ -26,7 +27,7 @@ public class TaskService {
     private static final DateTimeFormatter DAY_FMT = DateTimeFormatter.ofPattern("MM/dd");
     private static final DateTimeFormatter TS_FMT = DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm:ss").withZone(BJ_ZONE);
 
-    private static final Set<String> VALID_FORMATS = Set.of("DOCX", "XLSX", "PPTX", "PDF", "JPEG");
+    private static final Set<String> VALID_FORMATS = Set.of("DOCX", "XLSX", "PPTX", "PDF", "JPEG", "PNG");
     private static final Set<String> VALID_DETECT = Set.of("SCANNED", "INCOMPLETE", "FAILED", "SKIPPED");
     private static final Set<String> VALID_OUTCOME = Set.of("CLEANED", "PARTIAL", "UNTOUCHED", "NO_HIT", "FAILED", "SKIPPED");
     private static final Set<String> VALID_RISK = Set.of("HIGH", "MEDIUM", "LOW", "NONE");
@@ -34,6 +35,7 @@ public class TaskService {
     private final TaskRecordRepository taskRepo;
     private final RuleVersionRepository ruleVersionRepo;
     private final AuditEventRepository auditRepo;
+    private final UserRepository userRepo;
     private final AuditService auditService;
     private final ObjectMapper objectMapper;
 
@@ -41,12 +43,14 @@ public class TaskService {
         TaskRecordRepository taskRepo,
         RuleVersionRepository ruleVersionRepo,
         AuditEventRepository auditRepo,
+        UserRepository userRepo,
         AuditService auditService,
         ObjectMapper objectMapper
     ) {
         this.taskRepo = taskRepo;
         this.ruleVersionRepo = ruleVersionRepo;
         this.auditRepo = auditRepo;
+        this.userRepo = userRepo;
         this.auditService = auditService;
         this.objectMapper = objectMapper;
     }
@@ -219,6 +223,20 @@ public class TaskService {
             tasks.size(), scanned, hit, cleaned, partial, untouched, failed, skipped,
             hBefore, mBefore, lBefore, hAfter, mAfter, lAfter,
             cleanRate, trend, fieldDist
+        );
+    }
+
+    @Transactional(readOnly = true)
+    public AuditOverviewDto getAuditOverview() {
+        long lockedUsers = userRepo.findAll().stream().filter(User::isLockedNow).count();
+        return new AuditOverviewDto(
+            auditRepo.count(),
+            auditRepo.countByAction("LOGIN_FAILED"),
+            auditRepo.countByAction("TOKEN_REUSE_DETECTED"),
+            auditRepo.countByAction("AUTH_DENIED"),
+            auditRepo.countByActionIn(List.of("RULE_PUBLISHED", "RULE_ROLLED_BACK")),
+            auditRepo.countByAction("AUDIT_EXPORTED"),
+            lockedUsers
         );
     }
 

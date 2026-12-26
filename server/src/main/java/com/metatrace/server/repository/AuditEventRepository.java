@@ -10,6 +10,8 @@ import java.time.Instant;
 import java.util.List;
 
 public interface AuditEventRepository extends JpaRepository<AuditEvent, Long> {
+    long countByAction(String action);
+    long countByActionIn(List<String> actions);
     @Query("""
         SELECT e FROM AuditEvent e
         WHERE (:category IS NULL OR e.eventCategory = :category)

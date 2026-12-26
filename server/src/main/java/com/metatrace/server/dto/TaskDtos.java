@@ -157,6 +157,16 @@ public final class TaskDtos {
         Instant to
     ) {}
 
+    public record AuditOverviewDto(
+        long totalEvents,
+        long loginFailures,
+        long tokenReuseAlerts,
+        long authDeniedCount,
+        long ruleChanges,
+        long auditExports,
+        long lockedUsersCount
+    ) {}
+
     public record PageResponse<T>(
         List<T> items,
         long total,

@@ -92,7 +92,7 @@ public final class JpegPureCleaner {
         return hits;
     }
 
-    private static void parseExifTiff(byte[] buf, int tiffStart, int tiffLen, List<JpegTagHit> hits, Set<String> removeKeys) {
+    static void parseExifTiff(byte[] buf, int tiffStart, int tiffLen, List<JpegTagHit> hits, Set<String> removeKeys) {
         if (tiffLen < 8) return;
         ByteOrder order;
         if (buf[tiffStart] == 'I' && buf[tiffStart + 1] == 'I') {

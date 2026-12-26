@@ -171,6 +171,7 @@ onUnmounted(() => window.removeEventListener('keydown', onKeydown))
           <option value="PPTX">PPTX</option>
           <option value="PDF">PDF</option>
           <option value="JPEG">JPEG</option>
+          <option value="PNG">PNG</option>
           <option value="MIXED">MIXED (混合)</option>
         </select>
         <select v-model="risk" class="select" @change="page = 0; load()">

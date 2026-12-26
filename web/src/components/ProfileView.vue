@@ -1,8 +1,8 @@
 <script setup lang="ts">
-import { ref } from 'vue'
-import { User, KeyRound, ShieldCheck, AlertCircle, CheckCircle2 } from 'lucide-vue-next'
+import { computed, onMounted, ref } from 'vue'
+import { User, KeyRound, ShieldCheck, AlertCircle, CheckCircle2, Monitor, Laptop, LogOut, RefreshCw } from 'lucide-vue-next'
 import { api, ApiError } from '../api/client'
-import type { UserProfile } from '../types'
+import type { SessionItem, UserProfile } from '../types'
 import { formatTime, roleClass } from '../utils/format'
 
 const props = defineProps<{ user: UserProfile }>()
@@ -22,6 +22,66 @@ const newPwd = ref('')
 const confirmPwd = ref('')
 const changingPwd = ref(false)
 const pwdError = ref('')
+
+const sessions = ref<SessionItem[]>([])
+const loadingSessions = ref(false)
+const revokingId = ref<string | null>(null)
+const otherSessionCount = computed(() => sessions.value.filter(s => !s.current).length)
+
+async function loadSessions() {
+  if (props.user.mustChangePassword) return
+  loadingSessions.value = true
+  try {
+    sessions.value = await api.mySessions()
+  } catch {
+    sessions.value = []
+  } finally {
+    loadingSessions.value = false
+  }
+}
+
+async function revokeOne(s: SessionItem) {
+  revokingId.value = s.id
+  try {
+    await api.revokeSession(s.id)
+    if (s.current) {
+      emit('toast', '当前会话已注销，请重新登录', true)
+      emit('password-changed')
+      return
+    }
+    emit('toast', `已下线 ${s.clientType === 'DESKTOP' ? '桌面端' : 'Web 端'} 会话`, true)
+    await loadSessions()
+  } catch (e) {
+    emit('toast', e instanceof ApiError ? e.message : '下线会话失败', false)
+  } finally {
+    revokingId.value = null
+  }
+}
+
+async function revokeOthers() {
+  revokingId.value = 'OTHERS'
+  try {
+    const res = await api.revokeOtherSessions()
+    emit('toast', res.message, true)
+    await loadSessions()
+  } catch (e) {
+    emit('toast', e instanceof ApiError ? e.message : '操作失败', false)
+  } finally {
+    revokingId.value = null
+  }
+}
+
+function shortUa(ua: string | null): string {
+  if (!ua) return '未知终端'
+  if (ua.includes('Java')) return 'JavaFX 桌面客户端'
+  if (ua.includes('Edg/')) return 'Microsoft Edge'
+  if (ua.includes('Chrome/')) return 'Chrome / Chromium'
+  if (ua.includes('Safari/') && !ua.includes('Chrome')) return 'Safari'
+  if (ua.includes('Firefox/')) return 'Firefox'
+  return ua.length > 42 ? ua.slice(0, 42) + '…' : ua
+}
+
+onMounted(loadSessions)
 
 async function saveProfile() {
   if (!displayName.value.trim()) return
@@ -156,6 +216,59 @@ async function submitPassword() {
             {{ changingPwd ? '提交中...' : '更新密码并重新登录' }}
           </button>
         </form>
+      </div>
+    </div>
+
+    <div v-if="!user.mustChangePassword" class="card card-table" style="margin-top: 18px;">
+      <div class="card-head">
+        <h2><Monitor style="color: var(--accent);" /> 活跃会话与登录设备 <span class="pill pill-blue">{{ sessions.length }}</span></h2>
+        <div class="head-actions">
+          <button class="btn btn-sm" :disabled="loadingSessions" @click="loadSessions"><RefreshCw :class="{ spin: loadingSessions }" /> 刷新</button>
+          <button class="btn btn-danger btn-sm" :disabled="!otherSessionCount || revokingId !== null" @click="revokeOthers">
+            <LogOut /> 下线其他设备 ({{ otherSessionCount }})
+          </button>
+        </div>
+      </div>
+      <div v-if="loadingSessions" class="empty-state" role="status">正在加载活跃会话…</div>
+      <div v-else class="table-wrap">
+        <table>
+          <thead>
+            <tr>
+              <th>终端类型</th>
+              <th>客户端信息</th>
+              <th>来源 IP</th>
+              <th>登录时间</th>
+              <th>最近活跃</th>
+              <th>到期时间</th>
+              <th style="text-align: right;">操作</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr v-for="s in sessions" :key="s.id">
+              <td>
+                <div style="display:flex;align-items:center;gap:7px;">
+                  <Laptop v-if="s.clientType === 'DESKTOP'" style="color: var(--purple);" />
+                  <Monitor v-else style="color: var(--accent);" />
+                  <strong>{{ s.clientType === 'DESKTOP' ? '桌面客户端' : 'Web 管理平台' }}</strong>
+                  <span v-if="s.current" class="pill pill-green">当前设备</span>
+                </div>
+              </td>
+              <td>{{ shortUa(s.userAgent) }}</td>
+              <td class="mono">{{ s.ipAddress || '—' }}</td>
+              <td>{{ formatTime(s.createdAt) }}</td>
+              <td>{{ formatTime(s.lastActiveAt) }}</td>
+              <td>{{ formatTime(s.expiresAt).slice(0, 10) }}</td>
+              <td style="text-align: right;">
+                <button class="btn btn-sm" :class="s.current ? '' : 'btn-danger'" :disabled="revokingId !== null" @click="revokeOne(s)">
+                  {{ s.current ? '退出当前' : '强制下线' }}
+                </button>
+              </td>
+            </tr>
+            <tr v-if="!sessions.length">
+              <td colspan="7" class="empty-state">暂无活跃会话记录</td>
+            </tr>
+          </tbody>
+        </table>
       </div>
     </div>
 

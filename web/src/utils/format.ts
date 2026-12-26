@@ -54,6 +54,8 @@ export function actionLabel(action: string): string {
     LOGIN_SUCCESS: '登录成功',
     LOGIN_FAILED: '登录失败',
     LOGOUT: '退出登录',
+    SESSION_REVOKED: '下线指定会话',
+    OTHER_SESSIONS_REVOKED: '下线其他设备',
     TOKEN_REUSE_DETECTED: '令牌重用告警',
     PASSWORD_CHANGED: '修改密码',
     PROFILE_UPDATED: '更新资料',

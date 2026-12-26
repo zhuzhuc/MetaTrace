@@ -65,6 +65,7 @@ public final class MetadataEngine {
             case "pptx" -> "PPTX";
             case "pdf" -> "PDF";
             case "jpg", "jpeg" -> "JPEG";
+            case "png" -> "PNG";
             default -> "";
         };
     }
@@ -87,7 +88,7 @@ public final class MetadataEngine {
         }
         String fmt = detectFormat(abs);
         if (fmt.isEmpty()) {
-            throw unsupported("不支持的文件格式（仅支持 DOCX / XLSX / PPTX / PDF / JPG / JPEG）");
+            throw unsupported("不支持的文件格式（仅支持 DOCX / XLSX / PPTX / PDF / JPG / JPEG / PNG）");
         }
 
         RuleSet effectiveRules = ruleSet != null ? ruleSet : RuleSet.builtInDefault();
@@ -109,13 +110,18 @@ public final class MetadataEngine {
             }
         }
 
+        boolean ruleDefinesPng = effectiveRules.items().stream().anyMatch(rf -> rf.appliesTo("PNG"));
         List<MetadataEntry> entries = new ArrayList<>();
         for (var e : rawHits.entrySet()) {
             String key = e.getKey();
             RuleField rf = ruleMap.get(key);
             // If rule exists for this format and is disabled, skip per spec 4.1
             if (rf != null && !rf.enabled()) continue;
-            if (rf != null && !rf.appliesTo(fmt)) continue;
+            if (rf != null) {
+                boolean applies = rf.appliesTo(fmt)
+                    || ("PNG".equals(fmt) && !ruleDefinesPng && (rf.appliesTo("JPEG") || rf.appliesTo("PDF")));
+                if (!applies) continue;
+            }
 
             String label = rf != null ? rf.fieldLabel() : DEFAULT_LABELS.getOrDefault(key, key);
             String risk = rf != null ? rf.riskLevel() : defaultRisk(key);
@@ -224,7 +230,18 @@ public final class MetadataEngine {
             case "PDF" -> processPdf(src, out, removeKeys, hits);
             case "DOCX", "XLSX", "PPTX" -> processOoxml(src, out, fmt, removeKeys, hits);
             case "JPEG" -> processJpeg(src, out, removeKeys, hits);
+            case "PNG" -> processPng(src, out, removeKeys, hits);
             default -> throw unsupported("不支持的文件格式: " + fmt);
+        }
+    }
+
+    private static void processPng(Path src, Path out, Set<String> removeKeys, Map<String, HitAccumulator> hits) throws Exception {
+        if (out == null) {
+            for (var h : PngMetadataCleaner.scan(src)) {
+                recordHit(hits, h.fieldKey(), h.value(), h.location());
+            }
+        } else {
+            PngMetadataCleaner.clean(src, out, removeKeys);
         }
     }
 

@@ -1,12 +1,12 @@
 <script setup lang="ts">
 import SearchField from './SearchField.vue'
 import { onMounted, ref } from 'vue'
-import { Download, RefreshCw, ShieldAlert, AlertCircle, X, ExternalLink } from 'lucide-vue-next'
+import { Download, RefreshCw, ShieldAlert, AlertCircle, X, ExternalLink, ShieldBan, KeyRound, Lock, FileCheck2 } from 'lucide-vue-next'
 import { vGlide } from '../utils/glide'
 import DateFields from './DateFields.vue'
 import { bounds, dateError, recent } from '../utils/calendar'
 import { api, ApiError } from '../api/client'
-import type { AuditEvent } from '../types'
+import type { AuditEvent, AuditOverview } from '../types'
 import { actionLabel, formatTime, roleClass } from '../utils/format'
 
 const emit = defineEmits<{
@@ -25,6 +25,7 @@ const size = 20
 const loading = ref(false)
 const error = ref('')
 const events = ref<AuditEvent[]>([])
+const overview = ref<AuditOverview | null>(null)
 const total = ref(0)
 const totalPages = ref(0)
 
@@ -48,12 +49,16 @@ async function load() {
   if (error.value) return false
   try {
     const query = filters()
-    const res = await api.auditEvents({ ...query, page: page.value, size })
+    const [res, ov] = await Promise.all([
+      api.auditEvents({ ...query, page: page.value, size }),
+      api.auditOverview().catch(() => null),
+    ])
     if (id !== requestId) return false
     snapshot.value = query
     events.value = res.items
     total.value = res.total
     totalPages.value = res.totalPages
+    if (ov) overview.value = ov
     return true
   } catch (e) {
     if (id !== requestId) return false
@@ -67,6 +72,13 @@ async function load() {
 
 function switchCategory(cat: string) {
   category.value = cat
+  page.value = 0
+  load()
+}
+
+function quickFilterAction(act: string) {
+  action.value = action.value === act ? '' : act
+  category.value = ''
   page.value = 0
   load()
 }
@@ -144,6 +156,29 @@ onMounted(load)
 
     <div v-if="error" class="alert alert-error"><AlertCircle /><span>{{ error }}</span></div>
 
+    <div v-if="overview" class="kpi-grid" style="margin-bottom: 14px;">
+      <button type="button" class="kpi-card" :class="{ 'audit-kpi-active': action === 'AUTH_DENIED' }" @click="quickFilterAction('AUTH_DENIED')">
+        <div class="kpi-top"><span style="display:inline-flex;align-items:center;gap:6px;"><ShieldBan style="color:var(--red)" />越权拦截</span><span class="pill pill-red">高危告警</span></div>
+        <div class="kpi-value">{{ overview.authDeniedCount }}</div>
+        <div class="kpi-hint">点击筛选 AUTH_DENIED 事件</div>
+      </button>
+      <button type="button" class="kpi-card" :class="{ 'audit-kpi-active': action === 'TOKEN_REUSE_DETECTED' }" @click="quickFilterAction('TOKEN_REUSE_DETECTED')">
+        <div class="kpi-top"><span style="display:inline-flex;align-items:center;gap:6px;"><KeyRound style="color:var(--amber)" />令牌重用告警</span><span class="pill pill-amber">会话异常</span></div>
+        <div class="kpi-value">{{ overview.tokenReuseAlerts }}</div>
+        <div class="kpi-hint">已轮换刷新令牌异常复用拦截</div>
+      </button>
+      <button type="button" class="kpi-card" :class="{ 'audit-kpi-active': action === 'LOGIN_FAILED' }" @click="quickFilterAction('LOGIN_FAILED')">
+        <div class="kpi-top"><span style="display:inline-flex;align-items:center;gap:6px;"><Lock style="color:var(--blue)" />登录失败事件</span><span class="pill" :class="overview.lockedUsersCount > 0 ? 'pill-red' : 'pill-muted'">锁定 {{ overview.lockedUsersCount }} 人</span></div>
+        <div class="kpi-value">{{ overview.loginFailures }}</div>
+        <div class="kpi-hint">连续输错 5 次自动临时锁定 15 分钟</div>
+      </button>
+      <button type="button" class="kpi-card" :class="{ 'audit-kpi-active': action === 'AUDIT_EXPORTED' }" @click="quickFilterAction('AUDIT_EXPORTED')">
+        <div class="kpi-top"><span style="display:inline-flex;align-items:center;gap:6px;"><FileCheck2 style="color:var(--green)" />合规与策略留痕</span><span class="pill pill-green">共 {{ overview.totalEvents }} 条</span></div>
+        <div class="kpi-value">{{ overview.ruleChanges + overview.auditExports }}</div>
+        <div class="kpi-hint">规则变更 {{ overview.ruleChanges }} 次 · 报告导出 {{ overview.auditExports }} 次</div>
+      </button>
+    </div>
+
     <div class="card card-table">
       <div class="toolbar">
         <DateFields v-model="range" />
@@ -153,6 +188,8 @@ onMounted(load)
           <option value="LOGIN_SUCCESS">登录成功</option>
           <option value="LOGIN_FAILED">登录失败</option>
           <option value="LOGOUT">退出登录</option>
+          <option value="SESSION_REVOKED">下线指定会话</option>
+          <option value="OTHER_SESSIONS_REVOKED">下线其他设备</option>
           <option value="TOKEN_REUSE_DETECTED">令牌重用告警</option>
           <option value="USER_CREATED">创建用户</option>
           <option value="USER_STATUS_CHANGED">变更账号状态</option>
@@ -259,3 +296,10 @@ onMounted(load)
     </div>
   </div>
 </template>
+
+<style scoped>
+.audit-kpi-active {
+  border-color: var(--accent);
+  background: color-mix(in srgb, var(--blue-bg) 40%, var(--panel));
+}
+</style>

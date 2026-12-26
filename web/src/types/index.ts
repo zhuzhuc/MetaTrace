@@ -208,3 +208,24 @@ export interface AuditEvent {
   ipAddress: string | null
   createdAt: string
 }
+
+export interface AuditOverview {
+  totalEvents: number
+  loginFailures: number
+  tokenReuseAlerts: number
+  authDeniedCount: number
+  ruleChanges: number
+  auditExports: number
+  lockedUsersCount: number
+}
+
+export interface SessionItem {
+  id: string
+  clientType: 'WEB' | 'DESKTOP' | string
+  ipAddress: string | null
+  userAgent: string | null
+  createdAt: string
+  lastActiveAt: string
+  expiresAt: string
+  current: boolean
+}

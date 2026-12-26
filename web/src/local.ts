@@ -1,4 +1,4 @@
-import {unzipSync, zipSync, strFromU8, strToU8} from 'fflate'
+import {unzipSync, zipSync, unzlibSync, strFromU8, strToU8} from 'fflate'
 import {PDFDocument,PDFDict,PDFName,PDFRawStream,PDFString,PDFHexString,decodePDFRawStream} from 'pdf-lib'
 import exif from 'piexifjs'
 
@@ -83,6 +83,91 @@ async function inspect(bytes:Uint8Array, format:string, remove:string[]=[]){
       if(take('gps',gps[2] && gps[4]?coord(2)+' · '+coord(4):'GPS 标签'))data.GPS={}
     }
     if(remove.length)output=Uint8Array.from(exif.insert(exif.dump(data),binary) as string,c=>c.charCodeAt(0))
+  }else if(format==='PNG'){
+    const sig=[0x89,0x50,0x4e,0x47,0x0d,0x0a,0x1a,0x0a]
+    valid(bytes.length>33 && sig.every((b,i)=>bytes[i]===b))
+    const dv=new DataView(bytes.buffer,bytes.byteOffset,bytes.byteLength)
+    const outChunks:Uint8Array[]=[bytes.subarray(0,8)]
+    let pos=8, sawIhdr=false, sawIend=false
+    const kwMap:Values={author:'author',artist:'author',creator:'author',software:'software',source:'software',application:'software',title:'title',description:'subject',comment:'subject',subject:'subject','creation time':'created_time',date:'created_time',created:'created_time',camera:'device_model',model:'device_model',device:'device_model',make:'camera_make',gps:'gps',location:'gps'}
+    while(pos+12<=bytes.length){
+      const len=dv.getUint32(pos,false)
+      valid(len<=bytes.length && pos+12+len<=bytes.length)
+      const type=String.fromCharCode(bytes[pos+4],bytes[pos+5],bytes[pos+6],bytes[pos+7])
+      const data=bytes.subarray(pos+8,pos+8+len)
+      const fullChunk=bytes.subarray(pos,pos+12+len)
+      pos+=12+len
+      if(type==='IHDR')sawIhdr=true
+      let drop=false
+      if(type==='tEXt'){
+        const nul=data.indexOf(0)
+        if(nul>0){
+          const kw=strFromU8(data.subarray(0,nul),true).trim().toLowerCase()
+          const val=strFromU8(data.subarray(nul+1),true).trim()
+          if(kwMap[kw] && val && take(kwMap[kw],val))drop=true
+        }
+      }else if(type==='zTXt'){
+        const nul=data.indexOf(0)
+        if(nul>0 && nul+2<=data.length && data[nul+1]===0){
+          const kw=strFromU8(data.subarray(0,nul),true).trim().toLowerCase()
+          if(kwMap[kw]){
+            try{
+              const val=strFromU8(unzlibSync(data.subarray(nul+2))).trim()
+              if(val && take(kwMap[kw],val))drop=true
+            }catch{ /* ignore corrupt zTXt */ }
+          }
+        }
+      }else if(type==='iTXt'){
+        const nul1=data.indexOf(0)
+        if(nul1>0 && nul1+3<=data.length){
+          const kwRaw=strFromU8(data.subarray(0,nul1),true).trim()
+          const compFlag=data[nul1+1], compMethod=data[nul1+2]
+          const nul2=data.indexOf(0,nul1+3)
+          const nul3=nul2>=0?data.indexOf(0,nul2+1):-1
+          if(nul3>=0){
+            let text=''
+            try{
+              text=compFlag===0?new TextDecoder('utf-8').decode(data.subarray(nul3+1)):(compMethod===0?new TextDecoder('utf-8').decode(unzlibSync(data.subarray(nul3+1))):'')
+            }catch{ text='' }
+            if(kwRaw.toLowerCase()==='xml:com.adobe.xmp'){
+              if(text.includes('creator')||text.includes('Author')){ if(take('author','XMP 作者信息'))drop=true }
+              if(text.includes('CreatorTool')||text.includes('Software')){ if(take('software','XMP 生成软件'))drop=true }
+            }else{
+              const kw=kwRaw.toLowerCase()
+              if(kwMap[kw] && text.trim() && take(kwMap[kw],text.trim()))drop=true
+            }
+          }
+        }
+      }else if(type==='tIME' && data.length===7){
+        const y=(data[0]<<8)|data[1], m=data[2], d=data[3], h=data[4], mi=data[5], s=data[6]
+        const pad=(n:number)=>String(n).padStart(2,'0')
+        if(take('created_time',`${y}-${pad(m)}-${pad(d)} ${pad(h)}:${pad(mi)}:${pad(s)}`))drop=true
+      }else if(type==='eXIf' && data.length>=8){
+        try{
+          let bin='Exif\0\0'
+          for(let i=0;i<data.length;i+=16384)bin+=String.fromCharCode(...data.subarray(i,i+16384))
+          const fakeJpg='\xff\xd8\xff\xe1'+String.fromCharCode(((bin.length+2)>>8)&0xff,(bin.length+2)&0xff)+bin+'\xff\xd9'
+          const ed=exif.load(fakeJpg)
+          let removeExif=false
+          for(const [group,tag,key] of [['0th',315,'author'],['0th',271,'camera_make'],['0th',272,'device_model'],['Exif',36867,'capture_time']] as const){
+            const v=ed[group][tag]
+            if(v && take(key,String(v)))removeExif=true
+          }
+          if(Object.keys(ed.GPS).length && take('gps','GPS 标签'))removeExif=true
+          if(removeExif)drop=true
+        }catch{ /* keep unreadable eXIf safe */ }
+      }
+      if(!drop && remove.length)outChunks.push(fullChunk)
+      if(type==='IEND'){ sawIend=true; break }
+    }
+    valid(sawIhdr && sawIend)
+    if(remove.length){
+      const total=outChunks.reduce((s,c)=>s+c.length,0)
+      const merged=new Uint8Array(total)
+      let off=0
+      for(const c of outChunks){ merged.set(c,off); off+=c.length }
+      output=merged
+    }
   }else if(format==='PDF'){
     valid(strFromU8(bytes.slice(0,5))==='%PDF-')
     const doc=await PDFDocument.load(bytes,{updateMetadata:false})

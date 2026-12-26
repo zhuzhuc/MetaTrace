@@ -24,6 +24,12 @@ public class AuditController {
         this.guard = guard;
     }
 
+    @GetMapping("/overview")
+    public AuditOverviewDto overview() {
+        guard.requirePermission("audit:read", "AUDIT", "overview");
+        return taskService.getAuditOverview();
+    }
+
     @GetMapping("/events")
     public PageResponse<AuditEventDto> events(
         @RequestParam(required = false) String category,
