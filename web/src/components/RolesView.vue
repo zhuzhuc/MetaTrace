@@ -55,7 +55,7 @@ onMounted(load)
     <div v-if="error" class="alert alert-error"><AlertCircle /><span>{{ error }}</span></div>
 
     <div class="role-grid">
-      <div v-for="r in roles" :key="r.id" class="card">
+      <div v-for="r in roles" :key="r.id" class="card role-card">
         <div style="display: flex; align-items: center; justify-content: space-between; margin-bottom: 10px;">
           <span class="pill" :class="roleClass(r.code)"><ShieldCheck /> {{ r.name }}</span>
           <span class="mono" style="font-size: 12px; color: var(--dim);">{{ r.code }}</span>
@@ -63,7 +63,7 @@ onMounted(load)
         <p style="font-size: 13px; color: var(--text-soft); margin: 0 0 12px; min-height: 40px;">{{ r.description }}</p>
         <div style="display: flex; justify-content: space-between; font-size: 12px; color: var(--dim); border-top: 1px solid var(--line); padding-top: 10px;">
           <span>数据范围：{{ scopeLabel(r.dataScope) }}</span>
-          <span>权限数：{{ r.permissions.length }}</span>
+          <strong>{{ r.permissions.length }} 项权限</strong>
         </div>
       </div>
     </div>

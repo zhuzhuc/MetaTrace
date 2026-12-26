@@ -181,21 +181,25 @@ onUnmounted(() => window.removeEventListener('keydown', onKeydown))
     </div>
 
     <div class="kpi-grid">
-      <div class="kpi-card" style="cursor: default;">
+      <div class="kpi-card user-kpi" style="cursor: default;">
         <div class="kpi-top"><span>账号总数</span><span class="pill pill-blue">全部</span></div>
         <div class="kpi-value">{{ stats.total }}</div>
+        <div class="kpi-hint">平台已开通唯一账号</div>
       </div>
-      <div class="kpi-card" style="cursor: default;">
+      <div class="kpi-card user-kpi" style="cursor: default;">
         <div class="kpi-top"><span>当前页正常</span><span class="pill pill-green">ACTIVE</span></div>
         <div class="kpi-value">{{ stats.active }}</div>
+        <div class="kpi-hint">可正常认证登录</div>
       </div>
-      <div class="kpi-card" style="cursor: default;">
+      <div class="kpi-card user-kpi" style="cursor: default;">
         <div class="kpi-top"><span>临时锁定</span><span class="pill pill-amber">LOCKED</span></div>
         <div class="kpi-value">{{ stats.locked }}</div>
+        <div class="kpi-hint">连续输错 5 次触发 15 分钟锁定</div>
       </div>
-      <div class="kpi-card" style="cursor: default;">
+      <div class="kpi-card user-kpi" style="cursor: default;">
         <div class="kpi-top"><span>已停用</span><span class="pill pill-red">DISABLED</span></div>
         <div class="kpi-value">{{ stats.disabled }}</div>
+        <div class="kpi-hint">会话已撤销，用户名不可复用</div>
       </div>
     </div>
 

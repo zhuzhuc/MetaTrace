@@ -18,11 +18,18 @@ const busy=ref(''),error=ref(''),url=ref(''),plain=ref(false)
 const fields=ref<RuleFieldItem[]>([]),chosen=ref<string[]>([]),version=ref(0)
 const before=ref<Record<string,string>>({}),after=ref<Record<string,string>>({})
 const syncing=ref(false),syncError=ref(''),syncedTask=ref<{id:number;displayId:string}|null>(null)
+const elapsedMs=ref<number|null>(null)
 let pendingPayload:Parameters<typeof api.submitTask>[0]|null=null
 const format=computed(()=>file.value?.name.split('.').pop()?.toUpperCase().replace(/^JPG$/,'JPEG')||'')
 const outputName=computed(()=>file.value?.name.replace(/(\.[^.]+)$/,'_clean$1'))
+const isLargeFile=computed(()=>(file.value?.size??0)>=20*1024*1024)
 const chunkMiB=ref(4), percent=ref(0)
 let reading:AbortController|undefined
+function formatFileSize(bytes:number){
+  if(bytes>=1024*1024)return `${(bytes/(1024*1024)).toFixed(bytes>=10*1024*1024?1:2)} MiB`
+  if(bytes>=1024)return `${Math.ceil(bytes/1024)} KB`
+  return `${bytes} B`
+}
 function makeUuid(){
   if(typeof crypto!=='undefined'&&typeof crypto.randomUUID==='function')return crypto.randomUUID()
   return 'web-'+Date.now().toString(36)+'-'+Math.random().toString(36).slice(2,10)+'-'+Math.random().toString(36).slice(2,10)
@@ -41,7 +48,7 @@ let alive=true
 function clear(){
   if(url.value) URL.revokeObjectURL(url.value)
   url.value='';error.value='';file.value=undefined;plain.value=false;fields.value=[];chosen.value=[];before.value={};after.value={}
-  syncing.value=false;syncError.value='';syncedTask.value=null;pendingPayload=null
+  syncing.value=false;syncError.value='';syncedTask.value=null;pendingPayload=null;elapsedMs.value=null
 }
 onUnmounted(()=>{alive=false;reading?.abort();clear()})
 async function reportTaskSummary(payload:Parameters<typeof api.submitTask>[0]){
@@ -79,6 +86,7 @@ async function load(files:FileList|null){
   reading=new AbortController()
   percent.value=0
   busy.value='正在读取规则与文件…'
+  const t0=performance.now()
   try{
     const rules=await api.activeRule()
     if(!alive)return
@@ -86,6 +94,7 @@ async function load(files:FileList|null){
     file.value=f
     const result=await read(f)
     if(!alive)return
+    elapsedMs.value=Math.max(1,Math.round(performance.now()-t0))
     version.value=rules.versionNumber
     before.value=result.values
     fields.value=rules.items.filter(r=>r.enabled&&r.formats.split(',').includes(format.value)&&result.values[r.fieldKey])
@@ -100,6 +109,7 @@ async function load(files:FileList|null){
 async function clean(){
   if(!file.value||busy.value||!chosen.value.length)return
   const startedAt=new Date().toISOString()
+  const t0=performance.now()
   reading=new AbortController()
   busy.value='正在生成副本…';error.value='';syncError.value='';syncedTask.value=null;pendingPayload=null
   try{
@@ -113,6 +123,7 @@ async function clean(){
     }
     after.value=result.values
     url.value=URL.createObjectURL(copy)
+    elapsedMs.value=Math.max(1,Math.round(performance.now()-t0))
     const remainingFields=fields.value.filter(f=>result.values[f.fieldKey]!==undefined)
     const riskBefore=highestRisk(fields.value)
     const riskAfter=highestRisk(remainingFields)
@@ -163,9 +174,9 @@ function display(v:string){return plain.value?v:'••••••'}
     <li :class="{ active: !!url, done: !!syncedTask }"><span>3</span>复检下载并同步记录</li>
   </ol>
   <div v-if="error" class="alert alert-error" role="alert">{{error}}</div>
-  <div v-if="busy" class="paper waiting" role="status"><LoaderCircle class="spin"/>{{busy}}
+  <div v-if="busy" class="paper waiting" role="status"><LoaderCircle class="spin"/><strong>{{busy}}</strong>
     <progress :value="percent" max="100" aria-label="读取进度"/>
-    <span>{{percent===100?'解析中…':'读取 '+percent+'%'}}</span>
+    <span class="progress-meta">{{percent===100?'正在本机解析与校验结构…':'分块读取 '+percent+'%'}} <template v-if="file"> · {{formatFileSize(file.size)}}（{{chunkMiB}} MiB/块）</template></span>
     <button class="btn" @click="reading?.abort()">取消</button>
   </div>
   <div v-else-if="!file" class="paper landing" :class="{over:drag}" @dragover.prevent="drag=true" @dragleave="drag=false" @drop.prevent="load($event.dataTransfer?.files||null)">
@@ -184,7 +195,13 @@ function display(v:string){return plain.value?v:'••••••'}
     <div class="formats"><span v-for="ext in ['DOCX','XLSX','PPTX','PDF','JPEG']" :key="ext">{{ext}}</span></div>
   </div>
   <div v-else class="paper">
-    <div class="fileline"><FileText/><div><strong>{{file.name}}</strong><small>{{format}}　·　{{Math.ceil(file.size/1024)}} KB　·　规则 v{{version}}</small></div>
+    <div class="fileline"><FileText/><div>
+      <div class="file-title-row">
+        <strong>{{file.name}}</strong>
+        <span v-if="isLargeFile" class="pill pill-purple">大文件</span>
+      </div>
+      <small>{{format}}　·　{{formatFileSize(file.size)}}　·　规则 v{{version}}<template v-if="elapsedMs!==null">　·　{{url?'清理复检':'检测'}}耗时 {{elapsedMs>=1000?(elapsedMs/1000).toFixed(2)+' s':elapsedMs+' ms'}}</template></small>
+    </div>
     <button class="btn" aria-label="移除文件" @click="clear"><X/></button></div>
     <div class="tools"><h2>{{url?'复检结果':'检测结果'}} <span>{{fields.length}}</span></h2>
     <button v-if="fields.length" class="btn btn-ghost" @click="plain=!plain"><component :is="plain?EyeOff:Eye"/>{{plain?'隐藏原值':'显示原值'}}</button></div>
@@ -250,6 +267,8 @@ function display(v:string){return plain.value?v:'••••••'}
 .stepper li.done{color:var(--green)}
 .stepper li.done span{background:var(--green-bg);color:var(--green)}
 .kept-val{color:var(--amber);font-weight:520}
+.file-title-row{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.progress-meta{font-size:13px;color:var(--dim)}
 .paper{background:var(--panel);border:1px solid var(--line);border-radius:var(--radius);overflow:hidden;box-shadow:var(--shadow)}
 .landing,.waiting{min-height:clamp(340px,43vh,440px);display:flex;flex-direction:column;justify-content:center;align-items:center;text-align:center;padding:24px}
 .landing{background:radial-gradient(520px 240px at 50% 0%, color-mix(in srgb, var(--accent) 6%, transparent), transparent 72%), var(--panel);outline:1.5px dashed var(--line-strong);outline-offset:-13px}

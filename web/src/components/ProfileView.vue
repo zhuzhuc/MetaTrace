@@ -74,6 +74,24 @@ async function submitPassword() {
       <span><strong>首次登录安全提示：</strong>您当前使用的是初始或管理员重置密码，请先在下方完成密码修改，修改后需重新登录方可访问全部业务功能。</span>
     </div>
 
+    <section v-if="!user.mustChangePassword" class="card profile-banner">
+      <div class="profile-avatar">{{ props.user.displayName.slice(0, 1) }}</div>
+      <div class="profile-identity">
+        <div class="profile-title-row">
+          <h2>{{ props.user.displayName }}</h2>
+          <span class="pill" :class="roleClass(props.user.roleCode)">{{ props.user.roleName }} ({{ props.user.roleCode }})</span>
+          <span class="pill pill-muted">范围：{{ { SELF: '仅本人', ALL: '全局可管理', ALL_READONLY: '全局只读' }[props.user.dataScope] || props.user.dataScope }}</span>
+        </div>
+        <p class="profile-meta">
+          <span class="mono">@{{ props.user.username }}</span>
+          <span v-if="props.user.department">· {{ props.user.department }}</span>
+          <span v-if="props.user.email">· {{ props.user.email }}</span>
+          <span>· 最近登录 {{ formatTime(props.user.lastLoginAt) }}</span>
+        </p>
+      </div>
+      <span class="pill pill-green" style="margin-left: auto;"><ShieldCheck /> {{ props.user.permissions.length }} 项权限已生效</span>
+    </section>
+
     <div class="profile-grid" :class="{ forced: user.mustChangePassword }">
       <div v-if="!user.mustChangePassword" class="card">
         <div style="display: flex; align-items: center; gap: 10px; margin-bottom: 16px;">
@@ -152,3 +170,31 @@ async function submitPassword() {
     </div>
   </div>
 </template>
+
+<style scoped>
+.profile-banner {
+  display: flex;
+  align-items: center;
+  gap: 18px;
+  flex-wrap: wrap;
+  margin-bottom: 18px;
+  background: radial-gradient(460px 180px at 0% 0%, color-mix(in srgb, var(--accent) 8%, transparent), transparent 70%), var(--panel);
+}
+.profile-avatar {
+  width: 56px;
+  height: 56px;
+  border-radius: 50%;
+  display: grid;
+  place-items: center;
+  font-size: 22px;
+  font-weight: 700;
+  color: white;
+  flex-shrink: 0;
+  background: radial-gradient(ellipse at 90% 0%, #54e9de, transparent 58%), linear-gradient(145deg, #528fff, #2038b8);
+  box-shadow: 0 6px 18px color-mix(in srgb, var(--accent) 26%, transparent);
+}
+.profile-identity { min-width: 0; }
+.profile-title-row { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.profile-title-row h2 { margin: 0; font-size: 19px; letter-spacing: -.02em; }
+.profile-meta { margin: 6px 0 0; font-size: 12.5px; color: var(--dim); display: flex; flex-wrap: wrap; gap: 6px; }
+</style>

@@ -244,7 +244,7 @@ onUnmounted(() => window.removeEventListener('keydown', onKeydown))
 
     <!-- Task Detail Modal -->
     <div v-if="detail" class="modal-mask" @click.self="detail = null">
-      <div class="modal-box wide">
+      <div class="modal-box wide" role="dialog" aria-modal="true" :aria-label="detail.summary.displayId + ' 任务脱敏详情'">
         <div class="modal-head">
           <div style="display: flex; align-items: center; gap: 10px;">
             <FileCheck2 style="color: var(--accent);" />

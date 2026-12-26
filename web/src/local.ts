@@ -30,7 +30,12 @@ export async function inspectFile(file:Blob, format:string, chunkMiB:number,
     if(format==='JPEG'){
       while(marker+4<=used){
         valid(bytes[marker]===255)
-        if(bytes[marker+1]===0xda){ headerEnd=marker+2; break }
+        while(marker+1<used && bytes[marker+1]===255) marker++
+        if(marker+2>used) break
+        const code=bytes[marker+1]
+        if(code===0xda){ headerEnd=marker+2; break }
+        if(code===0x01 || (code>=0xd0 && code<=0xd9)){ marker+=2; continue }
+        if(marker+4>used) break
         const size=bytes[marker+2]*256+bytes[marker+3]
         valid(size>=2)
         marker+=size+2
@@ -121,7 +126,15 @@ async function inspect(bytes:Uint8Array, format:string, remove:string[]=[]){
     for(const path of properties){
       if(files[path])files[path]=new Uint8Array(editXML(files[path],{creator:'author',lastModifiedBy:'last_modified_by',Company:'company',Application:'software',created:'created_time',ComputerName:'machine_name',MachineName:'machine_name'},take,false))
     }
-    if(remove.length)output=zipSync(files,{level:3})
+    if(remove.length){
+      const entries:Record<string,Uint8Array|[Uint8Array,{level:0|1|3}]>={}
+      for(const [name,data] of Object.entries(files)){
+        // Store pre-compressed media verbatim to keep large Office files fast in-browser.
+        const precompressed=/\.(jpe?g|png|gif|webp|mp4|m4a|mp3|zip|gz|woff2?)$/i.test(name)
+        entries[name]=precompressed?[data,{level:0}]:[data,{level:3}]
+      }
+      output=zipSync(entries)
+    }
   }
   return {values,output}
 }

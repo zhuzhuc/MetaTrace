@@ -307,9 +307,19 @@ public final class MetadataEngine {
                 if (e.getSize() < 0 || (totalUncompressed += e.getSize()) > 400_000_000L) {
                     throw unsupported("文档解压体积异常，已拒绝");
                 }
-                if (dest != null) dest.putNextEntry(new ZipEntry(name));
+                boolean isProp = Set.of("docProps/core.xml", "docProps/app.xml", "docProps/custom.xml").contains(name);
+                if (dest != null) {
+                    ZipEntry outEntry = new ZipEntry(name);
+                    if (!isProp && e.getMethod() == ZipEntry.STORED && e.getCrc() >= 0 && e.getSize() >= 0) {
+                        outEntry.setMethod(ZipEntry.STORED);
+                        outEntry.setSize(e.getSize());
+                        outEntry.setCompressedSize(e.getSize());
+                        outEntry.setCrc(e.getCrc());
+                    }
+                    dest.putNextEntry(outEntry);
+                }
                 try (InputStream in = zip.getInputStream(e)) {
-                    if (Set.of("docProps/core.xml", "docProps/app.xml", "docProps/custom.xml").contains(name)) {
+                    if (isProp) {
                         byte[] raw = in.readNBytes(4_000_001);
                         byte[] processed = processXml(raw, hits, removeKeys, false, name);
                         if (dest != null) dest.write(processed);

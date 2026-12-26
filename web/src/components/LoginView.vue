@@ -95,7 +95,7 @@ onMounted(checkServer)
           <label for="account" class="field-label">用户名</label>
           <div class="search-box">
             <User />
-            <input id="account" v-model="username" autocomplete="username" placeholder="请输入用户名" required />
+            <input id="account" v-model="username" type="text" autocomplete="username" placeholder="请输入用户名" required />
           </div>
           <label for="password" class="field-label">密码</label>
           <div class="search-box">

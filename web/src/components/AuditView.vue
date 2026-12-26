@@ -125,7 +125,10 @@ onMounted(load)
   <div>
     <div class="page-head">
       <div>
-        <h1>安全审计中心</h1>
+        <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap;">
+          <h1>安全审计中心</h1>
+          <span class="pill pill-purple"><ShieldAlert /> 不可篡改 · 仅审计员可见</span>
+        </div>
         <p class="page-sub">独立审阅全部登录事件、账号管理、规则发布、任务上报与越权拦截记录。审计日志不可改写或删除。</p>
       </div>
       <div class="head-actions">

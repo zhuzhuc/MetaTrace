@@ -294,4 +294,86 @@ class MetadataEngineTest {
             assertTrue(slide.contains("核心汇报正文"), "PPTX 幻灯片文本应完整保留");
         }
     }
+
+    @Test
+    void largeFiles25MiB_docxPdfJpegScanCleanVerifyAndPreserveOriginals() throws Exception {
+        RuleSet rules = RuleSet.builtInDefault();
+        byte[] filler25M = new byte[25 * 1024 * 1024];
+        new java.util.Random(42L).nextBytes(filler25M);
+
+        // 1) Large ~25 MiB DOCX (STORED media entry + author & machine_name)
+        Path bigDocx = dir.resolve("大体积项目方案_25M.docx");
+        try (var zos = new ZipOutputStream(Files.newOutputStream(bigDocx))) {
+            putZip(zos, "[Content_Types].xml", "<Types xmlns=\"http://schemas.openxmlformats.org/package/2006/content-types\"/>");
+            putZip(zos, "word/document.xml", "<w:document xmlns:w=\"http://schemas.openxmlformats.org/wordprocessingml/2006/main\"><w:body><w:p><w:r><w:t>大文档核心正文完整保留</w:t></w:r></w:p></w:body></w:document>");
+            putZip(zos, "docProps/core.xml", "<cp:coreProperties xmlns:cp=\"http://schemas.openxmlformats.org/package/2006/metadata/core-properties\" xmlns:dc=\"http://purl.org/dc/elements/1.1/\"><dc:creator>大文件作者</dc:creator></cp:coreProperties>");
+            putZip(zos, "docProps/custom.xml", "<Properties xmlns=\"http://schemas.openxmlformats.org/officeDocument/2006/custom-properties\" xmlns:vt=\"http://schemas.openxmlformats.org/officeDocument/2006/docPropsVTypes\"><property fmtid=\"{D5CDD505-2E9C-101B-9397-08002B2CF9AE}\" pid=\"2\" name=\"ComputerName\"><vt:lpwstr>WORKSTATION-BIG99</vt:lpwstr></property></Properties>");
+            ZipEntry media = new ZipEntry("word/media/large_diagram.bin");
+            media.setMethod(ZipEntry.STORED);
+            media.setSize(filler25M.length);
+            media.setCompressedSize(filler25M.length);
+            var crc = new java.util.zip.CRC32();
+            crc.update(filler25M);
+            media.setCrc(crc.getValue());
+            zos.putNextEntry(media);
+            zos.write(filler25M);
+            zos.closeEntry();
+        }
+        assertTrue(Files.size(bigDocx) >= 25L * 1024 * 1024);
+        ScanResult docxBefore = MetadataEngine.scan(bigDocx, rules);
+        assertEquals("HIGH", docxBefore.highestRisk());
+        CleanResult docxClean = MetadataEngine.clean(docxBefore, Set.of("author", "machine_name"), null, rules);
+        assertEquals("CLEANED", docxClean.cleanOutcome());
+        assertEquals(docxBefore.sha256(), MetadataEngine.sha256(bigDocx));
+        assertTrue(Files.size(docxClean.outputPath()) >= 20L * 1024 * 1024);
+
+        // 2) Large ~25 MiB JPEG (EXIF GPS + Device Model + 25 MiB image scan data)
+        Path smallJpg = createSyntheticExifJpeg();
+        byte[] smallBytes = Files.readAllBytes(smallJpg);
+        Path bigJpg = dir.resolve("高清航拍大图_25M.jpg");
+        try (var out = Files.newOutputStream(bigJpg)) {
+            out.write(smallBytes, 0, smallBytes.length - 2); // before EOI
+            out.write(filler25M);
+            out.write(new byte[]{(byte) 0xFF, (byte) 0xD9}); // EOI
+        }
+        assertTrue(Files.size(bigJpg) >= 25L * 1024 * 1024);
+        var jpgHitsBefore = JpegPureCleaner.scan(bigJpg);
+        assertTrue(jpgHitsBefore.stream().anyMatch(h -> h.fieldKey().equals("gps")));
+        Path cleanedBigJpg = dir.resolve("高清航拍大图_25M_clean.jpg");
+        JpegPureCleaner.clean(bigJpg, cleanedBigJpg, Set.of("gps"));
+        var jpgHitsAfter = JpegPureCleaner.scan(cleanedBigJpg);
+        assertFalse(jpgHitsAfter.stream().anyMatch(h -> h.fieldKey().equals("gps")));
+        assertTrue(jpgHitsAfter.stream().anyMatch(h -> h.fieldKey().equals("device_model")));
+        assertTrue(Files.size(cleanedBigJpg) >= 25L * 1024 * 1024);
+
+        // 3) Large ~25 MiB PDF (Author in Info + XMP + large embedded binary stream)
+        Path bigPdf = dir.resolve("高清设计图册_25M.pdf");
+        try (var doc = new PDDocument()) {
+            doc.addPage(new PDPage());
+            doc.getDocumentInformation().setAuthor("总架构师");
+            var meta = new PDMetadata(doc);
+            meta.importXMPMetadata("""
+                <rdf:RDF xmlns:rdf="http://www.w3.org/1999/02/22-rdf-syntax-ns#">
+                  <rdf:Description xmlns:dc="http://purl.org/dc/elements/1.1/">
+                    <dc:creator><rdf:Seq><rdf:li>总架构师</rdf:li></rdf:Seq></dc:creator>
+                  </rdf:Description>
+                </rdf:RDF>
+                """.getBytes(StandardCharsets.UTF_8));
+            doc.getDocumentCatalog().setMetadata(meta);
+            // Store uncompressed stream so file stays > 25 MiB on disk
+            var rawStream = doc.getDocument().createCOSStream();
+            try (var os = rawStream.createRawOutputStream()) {
+                os.write(filler25M);
+            }
+            doc.getDocumentCatalog().getCOSObject().setItem(org.apache.pdfbox.cos.COSName.getPDFName("MTTestPayload"), rawStream);
+            doc.save(bigPdf.toFile());
+        }
+        assertTrue(Files.size(bigPdf) >= 25L * 1024 * 1024);
+        ScanResult pdfBefore = MetadataEngine.scan(bigPdf, rules);
+        assertEquals("MEDIUM", pdfBefore.highestRisk());
+        CleanResult pdfClean = MetadataEngine.clean(pdfBefore, Set.of("author"), null, rules);
+        assertEquals("CLEANED", pdfClean.cleanOutcome());
+        assertEquals(pdfBefore.sha256(), MetadataEngine.sha256(bigPdf));
+        assertTrue(Files.size(pdfClean.outputPath()) >= 25L * 1024 * 1024);
+    }
 }
