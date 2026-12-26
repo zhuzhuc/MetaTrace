@@ -23,6 +23,22 @@ let pendingPayload:Parameters<typeof api.submitTask>[0]|null=null
 const format=computed(()=>file.value?.name.split('.').pop()?.toUpperCase().replace(/^JPG$/,'JPEG')||'')
 const outputName=computed(()=>file.value?.name.replace(/(\.[^.]+)$/,'_clean$1'))
 const isLargeFile=computed(()=>(file.value?.size??0)>=20*1024*1024)
+const riskSummary=computed(()=>{
+  const counts={HIGH:0,MEDIUM:0,LOW:0}
+  for(const f of fields.value){
+    if(f.riskLevel==='HIGH')counts.HIGH++
+    else if(f.riskLevel==='MEDIUM')counts.MEDIUM++
+    else counts.LOW++
+  }
+  return counts
+})
+const formatMeta=[
+  {ext:'DOCX',color:'#2454bd'},
+  {ext:'XLSX',color:'#087860'},
+  {ext:'PPTX',color:'#c25420'},
+  {ext:'PDF',color:'#b02b4b'},
+  {ext:'JPEG',color:'#6941b4'},
+]
 const chunkMiB=ref(4), percent=ref(0)
 let reading:AbortController|undefined
 function formatFileSize(bytes:number){
@@ -169,9 +185,11 @@ function display(v:string){return plain.value?v:'••••••'}
     <span class="pill pill-green"><LockKeyhole/>仅在浏览器本地处理</span>
   </div>
   <ol class="stepper" aria-label="清理流程">
-    <li :class="{ active: !file, done: !!file }"><span>1</span>导入本机文件</li>
-    <li :class="{ active: !!file && !url, done: !!url }"><span>2</span>勾选风险元数据</li>
-    <li :class="{ active: !!url, done: !!syncedTask }"><span>3</span>复检下载并同步记录</li>
+    <li :class="{ active: !file, done: !!file }"><span class="step-num"><Check v-if="file" /><template v-else>1</template></span>导入本机文件</li>
+    <li class="step-line" :class="{ filled: !!file }" aria-hidden="true" />
+    <li :class="{ active: !!file && !url, done: !!url }"><span class="step-num"><Check v-if="url" /><template v-else>2</template></span>勾选风险元数据</li>
+    <li class="step-line" :class="{ filled: !!url }" aria-hidden="true" />
+    <li :class="{ active: !!url, done: !!syncedTask }"><span class="step-num"><Check v-if="syncedTask" /><template v-else>3</template></span>复检下载并同步记录</li>
   </ol>
   <div v-if="error" class="alert alert-error" role="alert">{{error}}</div>
   <div v-if="busy" class="paper waiting" role="status"><LoaderCircle class="spin"/><strong>{{busy}}</strong>
@@ -192,7 +210,9 @@ function display(v:string){return plain.value?v:'••••••'}
       </div>
       <span>MiB</span>
     </div>
-    <div class="formats"><span v-for="ext in ['DOCX','XLSX','PPTX','PDF','JPEG']" :key="ext">{{ext}}</span></div>
+    <div class="formats">
+      <span v-for="f in formatMeta" :key="f.ext"><i class="dot" :style="{background:f.color}" />{{f.ext}}</span>
+    </div>
   </div>
   <div v-else class="paper">
     <div class="fileline"><FileText/><div>
@@ -203,8 +223,17 @@ function display(v:string){return plain.value?v:'••••••'}
       <small>{{format}}　·　{{formatFileSize(file.size)}}　·　规则 v{{version}}<template v-if="elapsedMs!==null">　·　{{url?'清理复检':'检测'}}耗时 {{elapsedMs>=1000?(elapsedMs/1000).toFixed(2)+' s':elapsedMs+' ms'}}</template></small>
     </div>
     <button class="btn" aria-label="移除文件" @click="clear"><X/></button></div>
-    <div class="tools"><h2>{{url?'复检结果':'检测结果'}} <span>{{fields.length}}</span></h2>
-    <button v-if="fields.length" class="btn btn-ghost" @click="plain=!plain"><component :is="plain?EyeOff:Eye"/>{{plain?'隐藏原值':'显示原值'}}</button></div>
+    <div class="tools">
+      <div class="tools-left">
+        <h2>{{url?'复检结果':'检测结果'}} <span>{{fields.length}}</span></h2>
+        <div v-if="fields.length" class="risk-badges">
+          <span v-if="riskSummary.HIGH" class="pill pill-red">高风险 {{riskSummary.HIGH}}</span>
+          <span v-if="riskSummary.MEDIUM" class="pill pill-amber">中风险 {{riskSummary.MEDIUM}}</span>
+          <span v-if="riskSummary.LOW" class="pill pill-blue">低风险 {{riskSummary.LOW}}</span>
+        </div>
+      </div>
+      <button v-if="fields.length" class="btn btn-ghost" @click="plain=!plain"><component :is="plain?EyeOff:Eye"/>{{plain?'隐藏原值':'显示原值'}}</button>
+    </div>
     <div v-if="fields.length" class="table-wrap">
       <table><thead><tr><th><input type="checkbox" aria-label="全选" :disabled="!!url" :checked="chosen.length===fields.length" :indeterminate="chosen.length>0&&chosen.length<fields.length" @change="chosen=chosen.length===fields.length?[]:fields.map(r=>r.fieldKey)"></th><th>元数据</th><th>风险</th><th>原始值</th><th>{{url?'副本中的值':'处理方式'}}</th></tr></thead>
       <tbody><tr v-for="r in fields" :key="r.fieldKey"><td><input type="checkbox" :aria-label="r.fieldLabel" :value="r.fieldKey" v-model="chosen" :disabled="!!url"></td>
@@ -242,9 +271,9 @@ function display(v:string){return plain.value?v:'••••••'}
     </div>
   </div>
   <footer>
-    <div><ShieldCheck/><strong>原件不上传</strong><span>原件仅在浏览器本地处理，复检通过后仅上报脱敏计数摘要至清理记录，离开工作台后清空本次文件信息。</span></div>
-    <div><FileSearch/><strong>检测范围</strong><span>Office 文档属性、PDF Info 与未压缩的文档级 XMP、JPEG EXIF。</span></div>
-    <div><Files/><strong>另存为副本</strong><span>复检通过后可下载 _clean 副本。正文、批注和附件请另行核对。</span></div>
+    <div class="trust-card"><span class="trust-icon tone-green"><ShieldCheck/></span><strong>原件不上传</strong><span>原件仅在浏览器本地处理，复检通过后仅上报脱敏计数摘要至清理记录，离开工作台后清空本次文件信息。</span></div>
+    <div class="trust-card"><span class="trust-icon tone-blue"><FileSearch/></span><strong>检测范围</strong><span>Office 文档属性、PDF Info 与未压缩的文档级 XMP、JPEG EXIF。</span></div>
+    <div class="trust-card"><span class="trust-icon tone-purple"><Files/></span><strong>另存为副本</strong><span>复检通过后可下载 _clean 副本。正文、批注和附件请另行核对。</span></div>
   </footer>
 </div>
 </template>
@@ -254,27 +283,39 @@ function display(v:string){return plain.value?v:'••••••'}
 .studio .page-sub{margin:4px 0 0}
 .studio .page-head .pill{padding:6px 12px}
 .stepper{
-  list-style:none;margin:0 0 18px;padding:10px 16px;display:flex;align-items:center;gap:18px;flex-wrap:wrap;
+  list-style:none;margin:0 0 18px;padding:12px 20px;display:flex;align-items:center;gap:12px;flex-wrap:wrap;
   background:var(--panel);border:1px solid var(--line);border-radius:16px;box-shadow:var(--shadow);font-size:13px;color:var(--dim);
 }
-.stepper li{display:inline-flex;align-items:center;gap:8px;font-weight:550;transition:color .2s}
-.stepper li span{
-  width:22px;height:22px;border-radius:50%;display:grid;place-items:center;font-size:12px;font-weight:700;
-  background:var(--rail);color:var(--dim);
+.stepper li:not(.step-line){display:inline-flex;align-items:center;gap:9px;font-weight:560;transition:color .2s}
+.step-num{
+  width:24px;height:24px;border-radius:50%;display:grid;place-items:center;font-size:12px;font-weight:700;
+  background:var(--rail);color:var(--dim);transition:background-color .22s,color .22s,box-shadow .22s;
 }
+.step-num svg{width:14px;height:14px}
+.step-line{flex:1;min-width:24px;max-width:90px;height:2px;border-radius:99px;background:var(--line);transition:background-color .25s}
+.step-line.filled{background:var(--green)}
 .stepper li.active{color:var(--text)}
-.stepper li.active span{background:var(--primary);color:white}
+.stepper li.active .step-num{background:var(--primary);color:white;box-shadow:0 0 0 4px var(--focus)}
 .stepper li.done{color:var(--green)}
-.stepper li.done span{background:var(--green-bg);color:var(--green)}
+.stepper li.done .step-num{background:var(--green-bg);color:var(--green)}
+.tools-left,.risk-badges{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+.risk-badges{gap:6px}
 .kept-val{color:var(--amber);font-weight:520}
 .file-title-row{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
 .progress-meta{font-size:13px;color:var(--dim)}
 .paper{background:var(--panel);border:1px solid var(--line);border-radius:var(--radius);overflow:hidden;box-shadow:var(--shadow)}
 .landing,.waiting{min-height:clamp(340px,43vh,440px);display:flex;flex-direction:column;justify-content:center;align-items:center;text-align:center;padding:24px}
-.landing{background:radial-gradient(520px 240px at 50% 0%, color-mix(in srgb, var(--accent) 6%, transparent), transparent 72%), var(--panel);outline:1.5px dashed var(--line-strong);outline-offset:-13px}
+.landing{background:radial-gradient(560px 260px at 50% 0%, color-mix(in srgb, var(--accent) 8%, transparent), transparent 72%), var(--panel);outline:1.5px dashed var(--line-strong);outline-offset:-13px}
 .landing.over{background:var(--blue-bg);outline:2px dashed var(--accent)}
-.drop-icon{width:54px;height:54px;border-radius:16px;display:grid;place-items:center;margin-bottom:14px;background:var(--blue-bg);color:var(--accent);border:1px solid color-mix(in srgb, var(--accent) 22%, transparent);pointer-events:none}
-.drop-icon svg{width:24px;height:24px}
+.drop-icon{
+  width:60px;height:60px;border-radius:18px;display:grid;place-items:center;margin-bottom:16px;
+  background:var(--blue-bg);color:var(--accent);
+  border:1px solid color-mix(in srgb, var(--accent) 24%, transparent);
+  box-shadow:0 0 0 8px color-mix(in srgb, var(--accent) 6%, transparent);
+  pointer-events:none;transition:transform .28s var(--spring),box-shadow .28s var(--ease);
+}
+.landing:hover .drop-icon{transform:translateY(-2px);box-shadow:0 0 0 12px color-mix(in srgb, var(--accent) 8%, transparent)}
+.drop-icon svg{width:25px;height:25px}
 .result-meta,.action-buttons{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
 .result-summary{display:inline-flex;align-items:center;gap:6px;color:var(--text-soft);font-weight:520}
 .result-summary svg{color:var(--green)}
@@ -284,8 +325,9 @@ function display(v:string){return plain.value?v:'••••••'}
 .chunk{display:flex;align-items:center;gap:10px;font-size:13px;color:var(--dim);margin-top:16px}
 .chunk{flex-wrap:wrap;justify-content:center;gap:8px;margin-top:22px}
 .chunk button{min-width:32px;padding:5px 9px}
-.formats{display:flex;flex-wrap:wrap;justify-content:center;gap:6px;margin-top:17px}
-.formats span{font-size:11px;font-weight:600;letter-spacing:.03em;color:var(--dim);background:var(--subtle);border:1px solid var(--line);border-radius:7px;padding:3px 7px}
+.formats{display:flex;flex-wrap:wrap;justify-content:center;gap:7px;margin-top:18px}
+.formats span{display:inline-flex;align-items:center;gap:5px;font-size:11.5px;font-weight:620;letter-spacing:.03em;color:var(--text-soft);background:var(--subtle);border:1px solid var(--line);border-radius:99px;padding:4px 10px}
+.formats .dot{width:6px;height:6px}
 .landing.over>*{pointer-events:none}
 .waiting progress{width:min(280px,80%);accent-color:var(--accent)}
 h2{font-size:18px;margin:0}
@@ -294,11 +336,15 @@ p,small,footer,.actions span{color:var(--dim)}
 p{margin:8px 0 25px}
 .btn-primary{padding:12px 26px;text-decoration:none}
 small{display:block;margin-top:18px;font-size:12px}
-footer{display:grid;grid-template-columns:repeat(3,1fr);gap:18px;padding:20px 0;font-size:13px;line-height:1.8}
-footer div{border:1px solid var(--line);border-radius:var(--radius);background:var(--panel);padding:18px;display:grid;grid-template-columns:auto 1fr;column-gap:10px;align-content:start}
-footer svg{color:var(--accent);width:19px;height:19px;margin-top:3px}
+footer{display:grid;grid-template-columns:repeat(3,1fr);gap:18px;padding:20px 0;font-size:13px;line-height:1.75}
+footer .trust-card{border:1px solid var(--line);border-radius:var(--radius);background:var(--panel);box-shadow:var(--shadow);padding:18px;display:grid;grid-template-columns:auto 1fr;column-gap:12px;row-gap:4px;align-content:start}
+.trust-icon{width:36px;height:36px;border-radius:11px;grid-row:1 / span 2;display:grid;place-items:center}
+.trust-icon svg{width:18px;height:18px}
+.tone-green{background:var(--green-bg);color:var(--green)}
+.tone-blue{background:var(--blue-bg);color:var(--blue)}
+.tone-purple{background:var(--purple-bg);color:var(--purple)}
 footer strong{font-size:14px;color:var(--text)}
-footer span{grid-column:2}
+footer span:last-child{grid-column:2}
 @media(max-width:760px){footer{grid-template-columns:1fr;gap:15px}}
 .fileline,.tools,.actions,.actions span{display:flex;gap:10px;align-items:center}
 

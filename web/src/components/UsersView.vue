@@ -221,7 +221,7 @@ onUnmounted(() => window.removeEventListener('keydown', onKeydown))
       </div>
 
       <div class="table-wrap">
-        <table>
+        <table class="users-table">
           <thead>
             <tr>
               <th>账号</th>
@@ -236,14 +236,21 @@ onUnmounted(() => window.removeEventListener('keydown', onKeydown))
           <tbody>
             <tr v-for="u in users" :key="u.id">
               <td>
-                <strong class="mono">{{ u.username }}</strong>
-                <span v-if="u.id === props.user.id" class="pill pill-blue" style="margin-left: 6px;">当前登录</span>
+                <div class="user-cell">
+                  <span class="mini-avatar" :class="'role-av-' + u.roleCode.toLowerCase()">{{ u.displayName.slice(0, 1) }}</span>
+                  <div>
+                    <div style="display:flex;align-items:center;gap:6px;">
+                      <strong class="mono">{{ u.username }}</strong>
+                      <span v-if="u.id === props.user.id" class="pill pill-blue">当前</span>
+                    </div>
+                  </div>
+                </div>
               </td>
               <td>
                 <div>{{ u.displayName }}</div>
                 <div style="font-size: 11.5px; color: var(--dim);">{{ u.department || '未填部门' }} {{ u.email ? '· ' + u.email : '' }}</div>
               </td>
-              <td><span class="pill" :class="roleClass(u.roleCode)">{{ u.roleName }} ({{ u.roleCode }})</span></td>
+              <td><span class="pill" :class="roleClass(u.roleCode)" :title="u.roleCode">{{ u.roleName }}</span></td>
               <td>
                 <div style="display: flex; gap: 5px; flex-wrap: wrap;">
                   <span v-if="u.status === 'DISABLED'" class="pill pill-red">已停用</span>
@@ -252,8 +259,8 @@ onUnmounted(() => window.removeEventListener('keydown', onKeydown))
                   <span v-if="u.mustChangePassword" class="pill pill-purple">待改密</span>
                 </div>
               </td>
-              <td>{{ formatTime(u.lastLoginAt) }}</td>
-              <td>{{ formatTime(u.createdAt) }}</td>
+              <td :title="formatTime(u.lastLoginAt)">{{ u.lastLoginAt ? formatTime(u.lastLoginAt).slice(5) : '—' }}</td>
+              <td :title="formatTime(u.createdAt)">{{ u.createdAt ? formatTime(u.createdAt).slice(0, 10) : '—' }}</td>
               <td>
                 <div style="display: flex; justify-content: flex-end; gap: 6px;">
                   <button
@@ -433,3 +440,17 @@ onUnmounted(() => window.removeEventListener('keydown', onKeydown))
     </div>
   </div>
 </template>
+
+<style scoped>
+.users-table th, .users-table td { padding-inline: 10px; }
+.users-table th:first-child, .users-table td:first-child { padding-left: 18px; }
+.users-table th:last-child, .users-table td:last-child { padding-right: 18px; }
+.user-cell { display: flex; align-items: center; gap: 10px; }
+.mini-avatar {
+  width: 30px; height: 30px; border-radius: 50%; flex-shrink: 0;
+  display: grid; place-items: center; font-size: 12.5px; font-weight: 700; color: white;
+}
+.role-av-admin { background: linear-gradient(145deg, #528fff, #2038b8); }
+.role-av-auditor { background: linear-gradient(145deg, #986ef7, #5b32b8); }
+.role-av-user { background: linear-gradient(145deg, #27c0ac, #087860); }
+</style>

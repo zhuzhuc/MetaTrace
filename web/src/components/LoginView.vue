@@ -83,6 +83,14 @@ onMounted(checkServer)
     <header><Brand /><ThemeButton /></header>
     <section class="login-frame">
       <div class="login-card">
+        <div class="login-emblem" aria-hidden="true">
+          <svg viewBox="0 0 40 40" width="32" height="32">
+            <path fill="#2754df" d="M1 34 8 8Q9 4 13 5L21 21 17 31 11 19 7 34Z"/>
+            <path fill="#1539ac" d="M13 5 21 21 17 31 11 19Z"/>
+            <path fill="#3979ff" d="M13 23 17 31 29 16 33 34H40L34 11Q33 7 29 8L17 23 14 17Z"/>
+            <path fill="#00bcae" d="M21 0Q22 6 28 7 22 8 21 14 20 8 14 7 20 6 21 0Z"/>
+          </svg>
+        </div>
         <h1>{{ demo ? '演示登录' : '登录净迹平台' }}</h1>
         <p>使用平台账号进入文件元数据风险监测工作台</p>
         <div class="trust-pills" aria-label="安全特性">
@@ -157,6 +165,13 @@ onMounted(checkServer)
   box-shadow:var(--shadow),0 22px 64px color-mix(in srgb, var(--accent) 7%, transparent); animation:pop .32s var(--ease);
 }
 .login-card > h1,.login-card > p { text-align:center; }
+.login-emblem {
+  width: 56px; height: 56px; margin: 0 auto 14px; border-radius: 17px;
+  display: grid; place-items: center;
+  background: var(--blue-bg);
+  border: 1px solid color-mix(in srgb, var(--accent) 22%, transparent);
+  box-shadow: 0 0 0 7px color-mix(in srgb, var(--accent) 6%, transparent);
+}
 .login-card .alert-error { border-radius:16px; animation:fadeUp .22s var(--ease); }
 .login-card { width: min(100%,390px); min-width: 0; }
 h1 { font-size: 27px; margin: 0; letter-spacing: -.03em; }

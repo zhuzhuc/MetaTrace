@@ -257,9 +257,9 @@ public class MetaTraceApp extends Application {
         zone.getStyleClass().add("zone");
 
         HBox features = new HBox(14,
-            welcomeFeatureCard("真实元数据解析", "支持 Office 属性流、PDF Info/XMP、JPEG EXIF/GPS，默认隐私遮罩"),
-            welcomeFeatureCard("非破坏性复检", "先写临时文件并重新解析复检，确认清除后原子另存 _clean 副本"),
-            welcomeFeatureCard("脱敏摘要同步", "登录后实时同步策略与清理记录，断网按账号隔离排队一键补传")
+            welcomeFeatureCard("真实元数据解析", "支持 Office 属性流、PDF Info/XMP、JPEG EXIF/GPS，默认隐私遮罩", "feature-blue"),
+            welcomeFeatureCard("非破坏性复检", "先写临时文件并重新解析复检，确认清除后原子另存 _clean 副本", "feature-green"),
+            welcomeFeatureCard("脱敏摘要同步", "登录后实时同步策略与清理记录，断网按账号隔离排队一键补传", "feature-purple")
         );
         features.setAlignment(Pos.CENTER);
         features.setMaxWidth(820);
@@ -273,12 +273,12 @@ public class MetaTraceApp extends Application {
         return wrap;
     }
 
-    private VBox welcomeFeatureCard(String titleText, String descText) {
+    private VBox welcomeFeatureCard(String titleText, String descText, String toneClass) {
         Label t = lbl(titleText, "section-title");
         Label d = lbl(descText, "muted");
         d.setWrapText(true);
         VBox card = new VBox(5, t, d);
-        card.getStyleClass().add("feature-card");
+        card.getStyleClass().addAll("feature-card", toneClass);
         HBox.setHgrow(card, Priority.ALWAYS);
         card.setPrefWidth(260);
         return card;

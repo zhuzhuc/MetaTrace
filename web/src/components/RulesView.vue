@@ -275,21 +275,22 @@ onMounted(load)
         <div style="display: flex; align-items: center; gap: 8px; margin-bottom: 14px;">
           <History style="color: var(--accent);" />
           <h2 style="margin: 0; font-size: 15px;">规则版本历史</h2>
+          <span class="pill pill-muted" style="margin-left: auto;">{{ versions.length }} 版</span>
         </div>
-        <div style="display: flex; flex-direction: column; gap: 10px;">
+        <div class="version-timeline">
           <div
             v-for="v in versions"
             :key="v.id"
             tabindex="0" @keydown.enter.self="viewingVersion = v"
-            style="padding: 12px; border-radius: 11px; border: 1px solid; cursor: pointer; overflow-wrap:anywhere;"
-            :style="{
-              borderColor: viewingVersion?.id === v.id ? 'var(--accent)' : 'var(--line)',
-              background: viewingVersion?.id === v.id ? 'var(--blue-bg)' : 'var(--subtle)'
-            }"
+            class="version-card"
+            :class="{ selected: viewingVersion?.id === v.id, live: v.active }"
             @click="viewingVersion = v"
           >
             <div style="display: flex; align-items: center; justify-content: space-between; margin-bottom: 5px;">
-              <strong class="mono">v{{ v.versionNumber }}</strong>
+              <strong class="mono" style="display:inline-flex;align-items:center;gap:6px;">
+                <i class="dot" :style="{ background: v.active ? 'var(--green)' : 'var(--dim)' }" />
+                v{{ v.versionNumber }}
+              </strong>
               <span v-if="v.active" class="pill pill-green">生效中</span>
               <button
                 v-else-if="canPublish"
@@ -383,5 +384,31 @@ onMounted(load)
 }
 .diff-row {
   background: color-mix(in srgb, var(--amber-bg) 35%, transparent);
+}
+.version-timeline {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  max-height: 620px;
+  overflow-y: auto;
+  padding-right: 2px;
+}
+.version-card {
+  padding: 12px 13px;
+  border-radius: 13px;
+  border: 1px solid var(--line);
+  background: var(--subtle);
+  cursor: pointer;
+  overflow-wrap: anywhere;
+  transition: border-color .16s, background-color .16s, transform .16s, box-shadow .16s;
+}
+.version-card:hover {
+  border-color: color-mix(in srgb, var(--accent) 45%, var(--line));
+  transform: translateY(-1px);
+}
+.version-card.selected {
+  border-color: var(--accent);
+  background: var(--blue-bg);
+  box-shadow: 0 4px 12px color-mix(in srgb, var(--accent) 12%, transparent);
 }
 </style>

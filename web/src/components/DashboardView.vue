@@ -137,11 +137,26 @@ function curve(key: 'hit' | 'cleaned') {
 }
 const lines = computed(() => ({ hit: curve('hit'), cleaned: curve('cleaned') }))
 const riskDist = computed(() => [
-  { label: '高风险', count: stats.value?.highRiskBefore, color: '#eb5972' },
-  { label: '中风险', count: stats.value?.mediumRiskBefore, color: '#edaa39' },
-  { label: '低风险', count: stats.value?.lowRiskBefore, color: '#12ad96' },
+  { label: '高风险', count: stats.value?.highRiskBefore ?? 0, color: '#eb5972' },
+  { label: '中风险', count: stats.value?.mediumRiskBefore ?? 0, color: '#edaa39' },
+  { label: '低风险', count: stats.value?.lowRiskBefore ?? 0, color: '#12ad96' },
 ])
-const riskTotal = computed(() => riskDist.value.reduce((sum, item) => sum + (item.count ?? 0), 0))
+const riskTotal = computed(() => riskDist.value.reduce((sum, item) => sum + item.count, 0))
+const donutSegments = computed(() => {
+  const total = riskTotal.value
+  const circ = 2 * Math.PI * 36
+  if (!total) return []
+  let offset = 0
+  return riskDist.value
+    .filter(item => item.count > 0)
+    .map(item => {
+      const ratio = item.count / total
+      const length = Math.max(0, ratio * circ - (riskDist.value.filter(i => i.count > 0).length > 1 ? 3 : 0))
+      const seg = { label: item.label, color: item.color, dash: `${length} ${circ - length}`, offset: -offset }
+      offset += ratio * circ
+      return seg
+    })
+})
 </script>
 
 <template>
@@ -183,11 +198,13 @@ const riskTotal = computed(() => riskDist.value.reduce((sum, item) => sum + (ite
     </div>
     <section class="summary" aria-label="任务摘要">
       <strong><ListChecks />{{ user.dataScope === 'SELF' ? '我的任务' : '全部任务' }} {{ stats.totalTasks }}</strong>
-      <span>命中文件 <b>{{ stats.hitFiles }}</b></span>
-      <span>已清理 <b>{{ stats.cleanedFiles }}</b></span>
-      <span>失败 <b>{{ stats.failedFiles }}</b></span>
-      <span>跳过 <b>{{ stats.skippedFiles }}</b></span>
-      <button v-if="user.permissions.includes('task:create')" @click="emit('navigate','workspace')"><FolderOpen /> 文件工作台 <ArrowUpRight /></button>
+      <div class="summary-chips">
+        <span><i class="dot" style="background:var(--ink)" />命中文件 <b>{{ stats.hitFiles }}</b></span>
+        <span><i class="dot" style="background:var(--aqua)" />已清理 <b>{{ stats.cleanedFiles }}</b></span>
+        <span><i class="dot" style="background:#eb5972" />失败 <b>{{ stats.failedFiles }}</b></span>
+        <span><i class="dot" style="background:var(--dim)" />跳过 <b>{{ stats.skippedFiles }}</b></span>
+      </div>
+      <button v-if="user.permissions.includes('task:create')" class="btn btn-soft btn-sm summary-cta" @click="emit('navigate','workspace')"><FolderOpen /> 文件工作台 <ArrowUpRight /></button>
     </section>
     <div class="dashboard-grid">
     <section class="card card-table trend-panel">
@@ -196,6 +213,7 @@ const riskTotal = computed(() => riskDist.value.reduce((sum, item) => sum + (ite
         v-for="k in kpis"
         :key="k.label"
         class="kpi-card"
+        :style="{ '--kpi-tone': k.color }"
         @click="emit('navigate', 'tasks', { ...range, metric: k.metric })"
       >
         <div class="kpi-top">
@@ -220,8 +238,12 @@ const riskTotal = computed(() => riskDist.value.reduce((sum, item) => sum + (ite
           <svg role="img" aria-label="每日命中文件数与已清理文件数" viewBox="-40 -10 660 205" @mouseleave="hoverIdx = null">
             <defs>
               <linearGradient id="mtArea" x1="0" x2="0" y1="0" y2="1">
-                <stop stop-color="#3566ed" stop-opacity="0.14" />
+                <stop stop-color="#3566ed" stop-opacity="0.16" />
                 <stop offset="1" stop-color="#3566ed" stop-opacity="0" />
+              </linearGradient>
+              <linearGradient id="mtCleanArea" x1="0" x2="0" y1="0" y2="1">
+                <stop stop-color="#009886" stop-opacity="0.12" />
+                <stop offset="1" stop-color="#009886" stop-opacity="0" />
               </linearGradient>
             </defs>
             <g v-for="n in 5" :key="n">
@@ -230,12 +252,13 @@ const riskTotal = computed(() => riskDist.value.reduce((sum, item) => sum + (ite
             </g>
             <g v-if="bars" class="draw-bars">
               <g v-for="(p, i) in trend" :key="p.date">
-                <rect :x="tx(i)-barWidth" :y="ty(p.hit)" :width="barWidth" :height="168-ty(p.hit)" rx="2" fill="var(--ink)" />
-                <rect :x="tx(i)" :y="ty(p.cleaned)" :width="barWidth" :height="168-ty(p.cleaned)" rx="2" fill="var(--aqua)" />
+                <rect :x="tx(i)-barWidth" :y="ty(p.hit)" :width="barWidth" :height="168-ty(p.hit)" rx="4" fill="var(--ink)" />
+                <rect :x="tx(i)" :y="ty(p.cleaned)" :width="barWidth" :height="168-ty(p.cleaned)" rx="4" fill="var(--aqua)" />
               </g>
             </g>
             <g v-else class="draw-lines">
               <path v-if="trend.length > 1" :d="lines.hit + ' V168 H' + tx(0) + ' Z'" fill="url(#mtArea)" />
+              <path v-if="trend.length > 1" :d="lines.cleaned + ' V168 H' + tx(0) + ' Z'" fill="url(#mtCleanArea)" />
               <path :d="lines.hit" stroke="var(--ink)" stroke-width="2.4" fill="none" />
               <path :d="lines.cleaned" stroke="var(--aqua)" stroke-dasharray="5 3" stroke-width="2" fill="none" />
               <g v-for="(p, i) in trend" :key="p.date">
@@ -269,17 +292,38 @@ const riskTotal = computed(() => riskDist.value.reduce((sum, item) => sum + (ite
         <h2>风险等级分布</h2>
         <button aria-label="查看命中任务" title="查看命中任务" @click="emit('navigate','tasks',{ ...range, metric:'HIT' })"><ArrowUpRight /></button>
       </div>
-      <div class="risk-total">
-        <strong>{{ riskTotal.toLocaleString() }}</strong> 个风险文件
-        <div class="bar-track" aria-hidden="true">
-          <i v-for="item in riskDist" :key="item.label" :style="{flex:item.count, background:item.color}" />
+      <div class="risk-hero">
+        <div class="donut-wrap" aria-hidden="true">
+          <svg viewBox="0 0 92 92" width="94" height="94">
+            <circle cx="46" cy="46" r="36" fill="none" stroke="var(--rail)" stroke-width="10" />
+            <circle
+              v-for="seg in donutSegments"
+              :key="seg.label"
+              cx="46" cy="46" r="36"
+              fill="none"
+              :stroke="seg.color"
+              stroke-width="10"
+              stroke-linecap="round"
+              :stroke-dasharray="seg.dash"
+              :stroke-dashoffset="seg.offset"
+              transform="rotate(-90 46 46)"
+            />
+          </svg>
+          <span class="donut-center">{{ riskTotal.toLocaleString() }}</span>
+        </div>
+        <div class="risk-total">
+          <strong>{{ riskTotal.toLocaleString() }}</strong>
+          <span>个风险文件</span>
+          <div class="bar-track" aria-hidden="true">
+            <i v-for="item in riskDist" :key="item.label" :style="{flex:item.count, background:item.color}" />
+          </div>
         </div>
       </div>
       <div class="risk-tiles">
         <div v-for="item in riskDist" :key="item.label">
           <span><i class="dot" :style="{background:item.color}" />{{ item.label }}</span>
           <strong>{{ item.count }}</strong>
-          <small>{{ riskTotal ? ((item.count ?? 0) * 100 / riskTotal).toFixed(1) + '%' : '—' }}</small>
+          <small>{{ riskTotal ? ((item.count * 100) / riskTotal).toFixed(1) + '%' : '—' }}</small>
         </div>
       </div>
     </section>
@@ -359,15 +403,19 @@ const riskTotal = computed(() => riskDist.value.reduce((sum, item) => sum + (ite
 .period { margin: 0; padding-left: 16px; border-left: 1px solid var(--line-strong); font-size: 13px; color: var(--dim); }
 .custom-range { margin: 0 0 18px; animation: fadeUp .25s var(--ease); }
 .summary { box-shadow:var(--shadow); border: 1px solid var(--line); background: var(--panel); border-radius: var(--radius); min-height: 56px;
-  padding: 9px 24px; margin-bottom: 20px; gap: 2.6vw; font-size: 13px; color: var(--dim); }
-.summary strong, .summary b, .summary button { color: var(--text); }
-.summary b { margin-left: 4px; }
-.summary strong { border-right: 1px solid var(--line); padding-right: 2.6vw; font-size: 14px; }
-.summary button { margin-left: auto; color:var(--accent); font-weight: 600; padding: 6px; }
-.summary button:hover { color: var(--accent); }
-.summary button :last-child { transition: transform .25s var(--spring); }
-.summary button:hover :last-child { transform: translate(2px,-2px); }
-.dashboard-grid { display: grid; grid-template-columns: minmax(0,2.22fr) minmax(315px,1fr); gap: 20px; align-items: start; }
+  padding: 10px 20px; margin-bottom: 20px; gap: 16px; font-size: 13px; color: var(--dim); }
+.summary strong, .summary b { color: var(--text); }
+.summary b { margin-left: 3px; font-weight: 680; }
+.summary strong { border-right: 1px solid var(--line); padding-right: 18px; font-size: 14px; }
+.summary-chips { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.summary-chips span {
+  display: inline-flex; align-items: center; gap: 6px; padding: 4px 11px; border-radius: 99px;
+  background: var(--subtle); border: 1px solid var(--line); font-size: 12.5px;
+}
+.summary-cta { margin-left: auto; }
+.summary-cta :last-child { transition: transform .25s var(--spring); }
+.summary-cta:hover :last-child { transform: translate(2px,-2px); }
+.dashboard-grid { display: grid; grid-template-columns: minmax(0,2.22fr) minmax(320px,1fr); gap: 20px; align-items: start; }
 .trend-panel { align-self: stretch; display: flex; flex-direction: column; }
 .trend-panel .kpi-grid { gap: 0; margin: 0; border-bottom: 1px solid var(--line); }
 .trend-panel .kpi-card {
@@ -376,10 +424,10 @@ const riskTotal = computed(() => riskDist.value.reduce((sum, item) => sum + (ite
 }
 .trend-panel .kpi-card + .kpi-card { border-left: 1px solid var(--line); }
 .kpi-card::after, .kpi-card::before { content: ''; position: absolute; inset: 0; pointer-events: none; }
-.kpi-card::before { background: linear-gradient(transparent,var(--focus)); opacity: 0; transition: opacity .28s; }
-.kpi-card::after { top: auto; height: 3px; background: var(--ink); transform: scaleX(0); transition: transform .32s var(--spring); }
+.kpi-card::before { background: linear-gradient(transparent, color-mix(in srgb, var(--kpi-tone, var(--ink)) 10%, transparent)); opacity: 0; transition: opacity .28s; }
+.kpi-card::after { top: auto; height: 3px; background: var(--kpi-tone, var(--ink)); transform: scaleX(0); transition: transform .32s var(--spring); }
 .kpi-card:is(:hover,:focus-visible)::after { transform: scaleX(1); }
-.kpi-card:is(:hover,:focus-visible)::before { opacity: .63; }
+.kpi-card:is(:hover,:focus-visible)::before { opacity: 1; }
 .kpi-card:focus-visible { outline-offset: -4px; }
 .kpi-top { justify-content: flex-start; gap: 8px; font-size: 13px; font-weight: 600; }
 .kpi-icon {
@@ -408,9 +456,13 @@ h2 { font-size: 16px; margin: 0; }
 .risk-head { justify-content:space-between; }
 .risk-head button { display:grid; place-items:center; width:32px; height:32px; border-radius:50%; background:var(--rail); }
 .risk-head button:hover { color:var(--accent); transform:translate(1px,-1px); }
-.risk-total { color:var(--dim); font-size:13px; margin:auto 0; }
-.risk-total strong { font-size:36px; color:var(--text); margin-right:5px; }
-.risk-total .bar-track { height:12px; margin-top:12px; gap: 3px; background: var(--rail); padding: 2px; }
+.risk-hero { display: flex; align-items: center; gap: 18px; margin: 4px 0; }
+.donut-wrap { position: relative; width: 94px; height: 94px; flex-shrink: 0; display: grid; place-items: center; }
+.donut-wrap svg { display: block; }
+.donut-center { position: absolute; font-size: 20px; font-weight: 740; letter-spacing: -.03em; color: var(--text); }
+.risk-total { flex: 1; min-width: 0; color:var(--dim); font-size:13px; }
+.risk-total strong { font-size:32px; color:var(--text); margin-right:5px; letter-spacing: -.03em; }
+.risk-total .bar-track { height:10px; margin-top:10px; gap: 3px; background: var(--rail); padding: 2px; }
 .risk-total .bar-track i { border-radius: 99px; }
 .risk-tiles { flex:1; display:grid; }
 .risk-tiles > div { display:grid; grid-template-columns:1fr auto 65px; align-items:center; padding:13px 0; border-top:1px solid var(--line); }
