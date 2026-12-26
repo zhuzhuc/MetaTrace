@@ -283,12 +283,12 @@ function display(v:string){return plain.value?v:'••••••'}
 .studio .page-sub{margin:4px 0 0}
 .studio .page-head .pill{padding:6px 12px}
 .stepper{
-  list-style:none;margin:0 0 18px;padding:12px 20px;display:flex;align-items:center;gap:12px;flex-wrap:wrap;
-  background:var(--panel);border:1px solid var(--line);border-radius:16px;box-shadow:var(--shadow);font-size:13px;color:var(--dim);
+  list-style:none;margin:0 0 14px;padding:10px 18px;display:flex;align-items:center;gap:12px;flex-wrap:wrap;
+  background:var(--panel);border:1px solid var(--line);border-radius:12px;box-shadow:var(--shadow);font-size:13px;color:var(--dim);
 }
 .stepper li:not(.step-line){display:inline-flex;align-items:center;gap:9px;font-weight:560;transition:color .2s}
 .step-num{
-  width:24px;height:24px;border-radius:50%;display:grid;place-items:center;font-size:12px;font-weight:700;
+  width:22px;height:22px;border-radius:7px;display:grid;place-items:center;font-size:12px;font-weight:700;
   background:var(--rail);color:var(--dim);transition:background-color .22s,color .22s,box-shadow .22s;
 }
 .step-num svg{width:14px;height:14px}
@@ -308,10 +308,10 @@ function display(v:string){return plain.value?v:'••••••'}
 .landing{background:radial-gradient(560px 260px at 50% 0%, color-mix(in srgb, var(--accent) 8%, transparent), transparent 72%), var(--panel);outline:1.5px dashed var(--line-strong);outline-offset:-13px}
 .landing.over{background:var(--blue-bg);outline:2px dashed var(--accent)}
 .drop-icon{
-  width:60px;height:60px;border-radius:18px;display:grid;place-items:center;margin-bottom:16px;
+  width:56px;height:56px;border-radius:14px;display:grid;place-items:center;margin-bottom:14px;
   background:var(--blue-bg);color:var(--accent);
-  border:1px solid color-mix(in srgb, var(--accent) 24%, transparent);
-  box-shadow:0 0 0 8px color-mix(in srgb, var(--accent) 6%, transparent);
+  border:1px solid color-mix(in srgb, var(--accent) 26%, transparent);
+  box-shadow:0 0 0 7px color-mix(in srgb, var(--accent) 6%, transparent);
   pointer-events:none;transition:transform .28s var(--spring),box-shadow .28s var(--ease);
 }
 .landing:hover .drop-icon{transform:translateY(-2px);box-shadow:0 0 0 12px color-mix(in srgb, var(--accent) 8%, transparent)}

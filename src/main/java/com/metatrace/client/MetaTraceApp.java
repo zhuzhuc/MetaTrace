@@ -121,12 +121,15 @@ public class MetaTraceApp extends Application {
 
     private BatchRunner batch = new BatchRunner();
     private Button pauseJobBtn;
+    private Button themeToggleBtn;
+    private boolean darkMode;
     private boolean paused;
     private volatile boolean busy = false;
 
     @Override
     public void start(Stage primaryStage) {
         this.stage = primaryStage;
+        this.darkMode = store.isDarkTheme();
 
         // Top Bar
         HBox topBar = buildTopBar();
@@ -145,7 +148,7 @@ public class MetaTraceApp extends Application {
         setupDragAndDrop(root);
 
         Scene scene = new Scene(root, 1280, 800);
-        scene.getStylesheets().add(Objects.requireNonNull(getClass().getResource("/theme.css")).toExternalForm());
+        applyTheme(scene);
 
         stage.setScene(scene);
         var iconSettings = new javafx.scene.SnapshotParameters();
@@ -203,17 +206,33 @@ public class MetaTraceApp extends Application {
         Button openWebBtn = btn("管理平台", "ghost", this::openWebPortal);
         openWebBtn.getStyleClass().add("btn-sm");
 
+        themeToggleBtn = btn(darkMode ? "☀ 浅色" : "☾ 暗黑", "ghost", this::toggleTheme);
+        themeToggleBtn.getStyleClass().add("btn-sm");
+
         accountPill = lbl("仅本机离线", "pill");
         accountPill.getStyleClass().add("pill-muted");
 
         authBtn = btn("登录平台", "primary", this::handleAuthButton);
         authBtn.getStyleClass().add("btn-sm");
 
-        HBox actions = hbox(2, refreshRuleBtn, syncQueueBtn, openWebBtn);
+        HBox actions = hbox(2, refreshRuleBtn, syncQueueBtn, openWebBtn, themeToggleBtn);
         actions.getStyleClass().add("action-rail");
         HBox bar = hbox(10, logoWrap, brand, zh, spacer(), rulePill, actions, accountPill, authBtn);
         bar.getStyleClass().add("topbar");
         return bar;
+    }
+
+    private void applyTheme(Scene scene) {
+        if (scene == null) return;
+        String path = darkMode ? "/theme-dark.css" : "/theme.css";
+        scene.getStylesheets().setAll(Objects.requireNonNull(getClass().getResource(path)).toExternalForm());
+    }
+
+    private void toggleTheme() {
+        darkMode = !darkMode;
+        store.saveDarkTheme(darkMode);
+        if (themeToggleBtn != null) themeToggleBtn.setText(darkMode ? "☀ 浅色" : "☾ 暗黑");
+        applyTheme(stage.getScene());
     }
 
     private StackPane buildWelcomeView() {
@@ -814,9 +833,9 @@ public class MetaTraceApp extends Application {
         }
 
         HBox riskCards = new HBox(8,
-            riskStatCard("高风险", highBefore, highAfter, "#b02b4b", "risk-high"),
-            riskStatCard("中风险", medBefore, medAfter, "#914e03", "risk-med"),
-            riskStatCard("低风险", lowBefore, lowAfter, "#2454bd", "risk-low")
+            riskStatCard("高风险", highBefore, highAfter, "risk-num-high", "risk-high"),
+            riskStatCard("中风险", medBefore, medAfter, "risk-num-med", "risk-med"),
+            riskStatCard("低风险", lowBefore, lowAfter, "risk-num-low", "risk-low")
         );
         rightPane.getChildren().add(riskCards);
 
@@ -897,11 +916,10 @@ public class MetaTraceApp extends Application {
         rightPane.getChildren().addAll(safetyNote, cleanOneBtn, cleanBatchBtn);
     }
 
-    private VBox riskStatCard(String name, long before, long after, String hexColor, String toneClass) {
+    private VBox riskStatCard(String name, long before, long after, String numToneClass, String toneClass) {
         Label n = lbl(name, "muted");
         Label num = new Label(before + " → " + after);
-        num.getStyleClass().add("risk-num");
-        num.setStyle("-fx-text-fill: " + hexColor + "; -fx-font-size: 16px;");
+        num.getStyleClass().addAll("risk-num", numToneClass);
         VBox card = new VBox(4, n, num);
         card.getStyleClass().addAll("risk-box", toneClass);
         card.setAlignment(Pos.CENTER_LEFT);
@@ -1560,7 +1578,7 @@ public class MetaTraceApp extends Application {
         box.getStyleClass().add("login-panel");
 
         Scene s = new Scene(box);
-        s.getStylesheets().add(Objects.requireNonNull(getClass().getResource("/theme.css")).toExternalForm());
+        applyTheme(s);
         dlg.setScene(s);
         dlg.setResizable(false);
         dlg.setOnShown(e -> { userInput.requestFocus(); reveal(box); });
@@ -1611,7 +1629,7 @@ public class MetaTraceApp extends Application {
         box.setPrefWidth(400);
         box.getStyleClass().add("panel");
         Scene s = new Scene(box);
-        s.getStylesheets().add(Objects.requireNonNull(getClass().getResource("/theme.css")).toExternalForm());
+        applyTheme(s);
         dlg.setScene(s);
         dlg.showAndWait();
     }
@@ -1717,7 +1735,7 @@ public class MetaTraceApp extends Application {
         root.setPrefWidth(540);
         root.getStyleClass().add("panel");
         Scene s = new Scene(root);
-        s.getStylesheets().add(Objects.requireNonNull(getClass().getResource("/theme.css")).toExternalForm());
+        applyTheme(s);
         dlg.setScene(s);
         dlg.showAndWait();
     }

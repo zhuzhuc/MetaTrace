@@ -44,21 +44,38 @@ public final class LocalStore {
     }
 
     public String loadServerUrl() {
-        Path f = baseDir.resolve("config.properties");
-        if (!Files.exists(f)) return "http://127.0.0.1:8080";
-        Properties p = new Properties();
-        try (var in = Files.newInputStream(f)) {
-            p.load(in);
-            return p.getProperty("serverUrl", "http://127.0.0.1:8080").trim();
-        } catch (IOException e) {
-            return "http://127.0.0.1:8080";
-        }
+        return loadConfig().getProperty("serverUrl", "http://127.0.0.1:8080").trim();
     }
 
     public void saveServerUrl(String url) {
+        Properties p = loadConfig();
+        p.setProperty("serverUrl", url.trim().replaceAll("/+$", ""));
+        saveConfig(p);
+    }
+
+    public boolean isDarkTheme() {
+        return "dark".equalsIgnoreCase(loadConfig().getProperty("theme", "light").trim());
+    }
+
+    public void saveDarkTheme(boolean dark) {
+        Properties p = loadConfig();
+        p.setProperty("theme", dark ? "dark" : "light");
+        saveConfig(p);
+    }
+
+    private Properties loadConfig() {
         Path f = baseDir.resolve("config.properties");
         Properties p = new Properties();
-        p.setProperty("serverUrl", url.trim().replaceAll("/+$", ""));
+        if (!Files.exists(f)) return p;
+        try (var in = Files.newInputStream(f)) {
+            p.load(in);
+        } catch (IOException ignored) {
+        }
+        return p;
+    }
+
+    private void saveConfig(Properties p) {
+        Path f = baseDir.resolve("config.properties");
         try (var out = Files.newOutputStream(f)) {
             p.store(out, "MetaTrace Desktop Client Config");
         } catch (IOException ignored) {

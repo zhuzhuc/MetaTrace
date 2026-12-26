@@ -160,35 +160,35 @@ onMounted(checkServer)
 .account-help[open] svg { transform:rotate(180deg); }
 .account-help p { animation:fadeUp .24s var(--ease); margin:10px 0 0; color:var(--text-soft); line-height:1.75; padding:12px 16px; border-radius:14px; background:var(--subtle); border: 1px solid var(--line); }
 .login-frame {
-  width:min(460px,92%); margin:32px auto; align-self:center; padding:38px 36px;
-  background:var(--panel); border-radius:28px; border:1px solid var(--line);
-  box-shadow:var(--shadow),0 22px 64px color-mix(in srgb, var(--accent) 7%, transparent); animation:pop .32s var(--ease);
+  width:min(450px,92%); margin:28px auto; align-self:center; padding:34px 34px;
+  background:var(--panel); border-radius:18px; border:1px solid var(--line-strong);
+  box-shadow:var(--shadow),0 22px 60px color-mix(in srgb, var(--accent) 8%, transparent); animation:pop .32s var(--ease);
 }
 .login-card > h1,.login-card > p { text-align:center; }
 .login-emblem {
-  width: 56px; height: 56px; margin: 0 auto 14px; border-radius: 17px;
+  width: 52px; height: 52px; margin: 0 auto 14px; border-radius: 13px;
   display: grid; place-items: center;
   background: var(--blue-bg);
-  border: 1px solid color-mix(in srgb, var(--accent) 22%, transparent);
-  box-shadow: 0 0 0 7px color-mix(in srgb, var(--accent) 6%, transparent);
+  border: 1px solid color-mix(in srgb, var(--accent) 24%, transparent);
+  box-shadow: 0 0 0 6px color-mix(in srgb, var(--accent) 6%, transparent);
 }
-.login-card .alert-error { border-radius:16px; animation:fadeUp .22s var(--ease); }
+.login-card .alert-error { border-radius:10px; animation:fadeUp .22s var(--ease); }
 .login-card { width: min(100%,390px); min-width: 0; }
-h1 { font-size: 27px; margin: 0; letter-spacing: -.03em; }
-.login-card > p { color: var(--dim); margin: 6px 0 14px; font-size: 14.5px; }
-.trust-pills { display:flex; justify-content:center; flex-wrap:wrap; gap:6px; margin-bottom:24px; }
+h1 { font-size: 25px; margin: 0; letter-spacing: -.025em; }
+.login-card > p { color: var(--dim); margin: 6px 0 14px; font-size: 14px; }
+.trust-pills { display:flex; justify-content:center; flex-wrap:wrap; gap:6px; margin-bottom:22px; }
 .trust-pills span {
-  font-size:11.5px; font-weight:560; color:var(--text-soft); background:var(--subtle);
-  border:1px solid var(--line); border-radius:99px; padding:3px 10px;
+  font-size:11.5px; font-weight:580; color:var(--text-soft); background:var(--subtle);
+  border:1px solid var(--line); border-radius:6px; padding:3px 9px;
 }
-.field-label { font-size: 14px; margin-bottom: 9px; color: var(--text); font-weight: 600; }
-.search-box { border-radius: 99px; background:var(--subtle); gap: 12px; padding: 0 14px; margin-bottom: 23px; }
+.field-label { font-size: 13.5px; margin-bottom: 8px; color: var(--text); font-weight: 620; }
+.search-box { border-radius: 10px; background:var(--subtle); gap: 11px; padding: 0 13px; margin-bottom: 18px; }
 .search-box:focus-within { background:var(--panel); }
 .search-box:focus-within > svg { color:var(--accent); }
-.search-box input { padding: 14px 0; font-size: 15px; }
-.search-box svg { width: 19px; height: 19px; }
+.search-box input { padding: 12px 0; font-size: 14.5px; }
+.search-box svg { width: 18px; height: 18px; }
 .search-box button { display: grid; place-items: center; padding: 5px; }
-.sign-in { margin-top: 7px; padding: 13px; width: 100%; font-size: 16px; }
+.sign-in { margin-top: 6px; padding: 12px; width: 100%; font-size: 15px; border-radius: 10px; }
 .connection, .connection > *, .server-settings { display: flex; align-items: center; gap: 7px; }
 .connection { margin-top: 18px; border-top: 1px solid var(--line); padding-top: 18px; justify-content: space-between; color: var(--dim); font-size: 13px; }
 .connection button { padding: 6px 0; }
